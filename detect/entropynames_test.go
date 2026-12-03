@@ -122,8 +122,10 @@ func TestEntropyNameRarelyMatchesTokens(t *testing.T) {
 			}
 		}
 		t.Logf("%d caractères : %d suites aléatoires sur %d ont la forme d'un nom", n, matched, 3*samples)
-		// Au plus 1 pour 1 000 à 20 caractères, 1 pour 100 000 à 32, 1 pour un million à 48.
-		if limit := map[int]int{20: 3 * samples / 1000, 32: 3 * samples / 100_000, 48: 3 * samples / 1_000_000}[n]; matched > limit {
+		// Au plus 1 pour 1 000 à 20 caractères, 1 pour 100 000 à 32, 1 pour 250 000 à 48. Le taux relevé à 48 caractères
+		// est d'environ 1 pour 4 millions (6 suites sur 17 essais, décembre 2026) : une borne à 1 pour un million, soit
+		// une seule suite admise, faisait échouer un essai sur vingt au gré du tirage.
+		if limit := map[int]int{20: 3 * samples / 1000, 32: 3 * samples / 100_000, 48: 3 * samples / 250_000}[n]; matched > limit {
 			t.Fatalf("%d caractères : %d suites aléatoires sur %d ont la forme d'un nom", n, matched, 3*samples)
 		}
 	}
