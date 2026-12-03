@@ -95,6 +95,10 @@ func TestEntropyIgnoresPaths(t *testing.T) {
 		"chemin absolu coupé par une espace": "cd /Users/jdupont/Documents/PRO/02-COMPANIES/Exemple Conseil/DEV/exemple-fleet-wt-capture-telechargements/agent/internal/domain/hook",
 		"suite après un point":               "cat .agents/skills/bmad-retrospective/SKILL.md",
 		"mot long en majuscules":             "ls DEV/DOCUMENTATIONS/ARCHITECTURES/exemple-fleet",
+		// Noms en casse mêlée dans un chemin relatif (faux positifs relevés sur un Poste réel, décembre 2026).
+		"nom de société en casse mêlée":        "cd Documents/PRO/02-COMPANIES/xSOM Conseil/DEV/exemple-fleet",
+		"chemin coupé avant un nom de société": "…/Users/jdupont/\nDocuments/PRO/02-COMPANIES/xSOM",
+		"nom qui commence par des chiffres":    "ls Documents/PRO/01-CLIENTS/42Exemple/DEV/site-vitrine",
 		// Identifiants publics dans le chemin d'une URL (15 novembre 2026).
 		"référence d'un article de loi":         "Source : https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000028345220 (version en vigueur)",
 		"références d'un code et d'une section": "https://www.legifrance.gouv.fr/codes/section_lc/LEGITEXT000006070719/LEGISCTA000006149839/",
@@ -202,6 +206,34 @@ func uniformLetters(t *testing.T, n int) string {
 		raw[i] = c
 	}
 	return string(raw)
+}
+
+func TestIsNameWord(t *testing.T) {
+	for value, want := range map[string]bool{
+		"frontend":     true,
+		"Documents":    true,
+		"DEV":          true,
+		"arm64":        true,
+		"xSOM":         true, // minuscules puis sigle
+		"iPhone":       true, // minuscule puis mot
+		"GitHub":       true, // deux mots
+		"MyPaddock":    true,
+		"JavaScript":   true,
+		"PostgreSQL":   true,  // mot puis sigle
+		"VSCode":       false, // sigle puis mot : candidat gardé (parité avec Secret Guard)
+		"aBcDeFgH":     false, // casse alternée : morceau de jeton
+		"LaTeXiT":      false, // plus d'une reprise de majuscules
+		"42Exemple":    true,  // chiffres en tête puis majuscule initiale
+		"42EXEMPLE":    true,
+		"xSOM2":        false, // casse mêlée et chiffre
+		"qWeRtYuIoP":   false,
+		"kJhGfDsAzXcV": false,
+		"":             false,
+	} {
+		if got := isNameWord([]byte(value)); got != want {
+			t.Errorf("isNameWord(%q) = %v, attendu %v", value, got, want)
+		}
+	}
 }
 
 func TestIsLongNameWord(t *testing.T) {
