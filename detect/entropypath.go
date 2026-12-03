@@ -54,9 +54,10 @@ func isPathContinuation(v *view, start int, value []byte) bool {
 }
 
 // isNameWord dit si word est un mot de nom de dossier : 12 caractères au plus, en minuscules (« frontend »), avec une
-// majuscule initiale (« Documents »), ou en majuscules (« DEV ») ; chiffres admis. Une suite aléatoire de jeton mêle
-// majuscules et minuscules au hasard et n'a presque jamais cette forme. Un mot plus long n'est admis que fait de
-// lettres seules (isLongNameWord).
+// majuscule initiale (« Documents », et après des chiffres : « 42Exemple »), en majuscules (« DEV »), chiffres admis
+// dans ces trois formes ; ou un nom en casse mêlée (isCamelName : « xSOM », « GitHub »). Une suite aléatoire de jeton mêle majuscules et minuscules au
+// hasard et n'a presque jamais l'une de ces formes. Un mot plus long n'est admis que fait de lettres seules
+// (isLongNameWord).
 func isNameWord(word []byte) bool {
 	if len(word) > shortWordMax {
 		return isLongNameWord(word)
@@ -64,19 +65,47 @@ func isNameWord(word []byte) bool {
 	if len(word) == 0 {
 		return false
 	}
-	var upperAfterFirst, lower bool
+	var letter, upperAfterFirst, lower bool
+	for _, c := range word {
+		switch {
+		case c >= 'A' && c <= 'Z':
+			if letter {
+				upperAfterFirst = true
+			}
+			letter = true
+		case c >= 'a' && c <= 'z':
+			lower, letter = true, true
+		}
+	}
+	// Majuscules après la première lettre : un mot tout en majuscules, ou un nom en casse mêlée.
+	return !upperAfterFirst || !lower || isCamelName(word)
+}
+
+// isCamelName dit si word, de 12 caractères au plus, est un nom en casse mêlée : des lettres seules, où une majuscule
+// suit une minuscule une fois, et une seule. Ce sont les noms de sociétés, de produits et de composants : minuscules
+// puis sigle (« xSOM », « macOS »), deux mots accolés (« GitHub », « MyPaddock », « iPhone »), mot puis sigle
+// (« PostgreSQL »). Faux positif relevé sur un Poste réel (décembre 2026) : un seul nom de cette forme faisait de tout
+// un chemin relatif (« Documents/PRO/…/xSOM ») un candidat d'entropie.
+//
+// Un morceau de jeton alterne les casses (« aBcDeFgH ») ou porte un chiffre : il n'a pas cette forme. Un sigle suivi
+// de minuscules (« VSCode ») ne l'a pas non plus : Secret Guard garde ce candidat (parité, vectors/detection). Mesure
+// du 3 décembre 2026, 5 millions de suites aléatoires en base64 par longueur : parmi celles que l'entropie signalait,
+// 1,2 sur 10 000 ne l'est plus à 20 caractères, 2 sur 100 000 à 24, 1 sur un million à 32, aucune à 40 (chiffres
+// en tête d'un nom compris).
+func isCamelName(word []byte) bool {
+	resumes := 0
 	for i, c := range word {
 		switch {
 		case c >= 'A' && c <= 'Z':
-			if i > 0 {
-				upperAfterFirst = true
+			if i > 0 && word[i-1] >= 'a' && word[i-1] <= 'z' {
+				resumes++
 			}
 		case c >= 'a' && c <= 'z':
-			lower = true
+		default:
+			return false
 		}
 	}
-	// Majuscules après la première lettre : seulement un mot tout en majuscules.
-	return !upperAfterFirst || !lower
+	return resumes == 1
 }
 
 // shortWordMax : longueur la plus grande d'un mot d'un segment de chemin (« native-binary », « darwin-arm64 »).
