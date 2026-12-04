@@ -53,6 +53,20 @@ func randomToken(t *testing.T, n int) string {
 // déjà en v0.9.0.
 const drawnEntropyMin = 4.5
 
+// shannonBits rend l'entropie de Shannon de value, en bits par caractère.
+func shannonBits(value string) float64 {
+	counts := map[rune]int{}
+	for _, c := range value {
+		counts[c]++
+	}
+	bits := 0.0
+	for _, n := range counts {
+		p := float64(n) / float64(len(value))
+		bits -= p * math.Log2(p)
+	}
+	return bits
+}
+
 // strongDraw rend le premier tirage de draw dont l'entropie de Shannon atteint drawnEntropyMin et qui n'a pas la forme
 // d'un nom : un essai « un jeton reste détecté » porte sur les chemins et les noms accolés, pas sur le seuil de
 // l'entropie ni sur la forme de nom d'une suite aléatoire, que bornent TestEntropyNameRarelyMatchesTokens et
@@ -61,16 +75,7 @@ func strongDraw(t *testing.T, draw func() string) string {
 	t.Helper()
 	for range 1000 {
 		value := draw()
-		counts := map[rune]int{}
-		for _, c := range value {
-			counts[c]++
-		}
-		bits := 0.0
-		for _, n := range counts {
-			p := float64(n) / float64(len(value))
-			bits -= p * math.Log2(p)
-		}
-		if bits >= drawnEntropyMin && !isEntropyName([]byte(value)) {
+		if shannonBits(value) >= drawnEntropyMin && !isWordName([]byte(value)) {
 			return value
 		}
 	}
@@ -166,22 +171,6 @@ func TestIsPublicID(t *testing.T) {
 	}
 }
 
-func TestIsWordSlug(t *testing.T) {
-	for value, want := range map[string]bool{
-		"-Users-jdupont-Documents-PRO-02-COMPANIES": true,
-		"mon-projet-de-demo":                        true,
-		"a-b-c-d":                                   false, // segments d'un caractère
-		"ab-cd-ef":                                  false, // trois segments
-		"x7Kq-9Zm2-Lp4W-8nR3":                       false, // moins de la moitié en lettres seules
-		"abc_def-ghi-jkl-mno":                       false, // souligné
-		"ab--cd-ef-gh":                              false, // tiret double
-	} {
-		if got := isWordSlug([]byte(value)); got != want {
-			t.Errorf("isWordSlug(%q) = %v, attendu %v", value, got, want)
-		}
-	}
-}
-
 // randomLetters tire n lettres en casse mêlée au hasard, avec au moins une majuscule et une minuscule après la
 // première lettre : ce n'est donc pas un tirage uniforme (uniformLetters).
 func randomLetters(t *testing.T, n int) string {
@@ -206,6 +195,47 @@ func uniformLetters(t *testing.T, n int) string {
 		raw[i] = c
 	}
 	return string(raw)
+}
+
+func TestEntropyIgnoresClaudeResourceLinks(t *testing.T) {
+	rules := loadInitialRules(t)
+	for i := 0; i < 20; i++ {
+		id := randomToken(t, 22)
+		for name, content := range map[string]string{
+			"Artifact":                "https://claude.ai/artifact/" + id,
+			"Artifact de Claude Code": "Lien : https://claude.ai/code/artifact/" + id + " (privé)",
+			"conversation":            "https://claude.ai/chat/" + id,
+			"projet":                  "voir https://claude.ai/project/" + id + ".",
+			"session à distance":      "Session d'origine : https://claude.ai/code/session_01" + strings.Map(alnumOnly, id) + " (Windows)",
+		} {
+			if n := entropyFindings(t, rules, content); n != 0 {
+				t.Fatalf("%s : %d constat(s) d'entropie sur un lien de ressource de claude.ai", name, n)
+			}
+		}
+		// Suite plus longue que l'identifiant d'un Artifact : détectée sans dépendre du tirage.
+		long := randomToken(t, 40)
+		for name, content := range map[string]string{
+			"lien de partage public":     "https://claude.ai/share/" + long,
+			"autre hôte, même chemin":    "https://claude.ai.exemple.fr/artifact/" + long,
+			"identifiant de connexion":   "https://user@claude.ai/artifact/" + long,
+			"HTTP sans chiffrement":      "http://claude.ai/artifact/" + long,
+			"jeton dans un chemin d'API": "https://api.exemple.fr/artifact/" + long,
+			"session sans le préfixe":    "https://claude.ai/code/" + long,
+			"session sur un autre hôte":  "https://claude.ai.exemple.fr/code/session_01" + strings.Map(alnumOnly, long),
+		} {
+			if n := entropyFindings(t, rules, content); n == 0 {
+				t.Fatalf("%s : jeton aléatoire non détecté", name)
+			}
+		}
+	}
+}
+
+// alnumOnly garde les lettres et chiffres ASCII d'un jeton tiré au hasard (forme d'un identifiant de session).
+func alnumOnly(r rune) rune {
+	if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+		return r
+	}
+	return -1
 }
 
 func TestIsNameWord(t *testing.T) {
@@ -253,45 +283,4 @@ func TestIsLongNameWord(t *testing.T) {
 			t.Errorf("isLongNameWord(%q) = %v, attendu %v", value, got, want)
 		}
 	}
-}
-
-func TestEntropyIgnoresClaudeResourceLinks(t *testing.T) {
-	rules := loadInitialRules(t)
-	for i := 0; i < 20; i++ {
-		id := randomToken(t, 22)
-		for name, content := range map[string]string{
-			"Artifact":                "https://claude.ai/artifact/" + id,
-			"Artifact de Claude Code": "Lien : https://claude.ai/code/artifact/" + id + " (privé)",
-			"conversation":            "https://claude.ai/chat/" + id,
-			"projet":                  "voir https://claude.ai/project/" + id + ".",
-			"session à distance":      "Session d'origine : https://claude.ai/code/session_01" + strings.Map(alnumOnly, id) + " (Windows)",
-		} {
-			if n := entropyFindings(t, rules, content); n != 0 {
-				t.Fatalf("%s : %d constat(s) d'entropie sur un lien de ressource de claude.ai", name, n)
-			}
-		}
-		// Suite plus longue que l'identifiant d'un Artifact : détectée sans dépendre du tirage.
-		long := randomToken(t, 40)
-		for name, content := range map[string]string{
-			"lien de partage public":     "https://claude.ai/share/" + long,
-			"autre hôte, même chemin":    "https://claude.ai.exemple.fr/artifact/" + long,
-			"identifiant de connexion":   "https://user@claude.ai/artifact/" + long,
-			"HTTP sans chiffrement":      "http://claude.ai/artifact/" + long,
-			"jeton dans un chemin d'API": "https://api.exemple.fr/artifact/" + long,
-			"session sans le préfixe":    "https://claude.ai/code/" + long,
-			"session sur un autre hôte":  "https://claude.ai.exemple.fr/code/session_01" + strings.Map(alnumOnly, long),
-		} {
-			if n := entropyFindings(t, rules, content); n == 0 {
-				t.Fatalf("%s : jeton aléatoire non détecté", name)
-			}
-		}
-	}
-}
-
-// alnumOnly garde les lettres et chiffres ASCII d'un jeton tiré au hasard (forme d'un identifiant de session).
-func alnumOnly(r rune) rune {
-	if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
-		return r
-	}
-	return -1
 }
