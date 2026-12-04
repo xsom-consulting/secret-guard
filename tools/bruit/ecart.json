@@ -1,0 +1,234 @@
+{
+  "formatVersion": 1,
+  "about": "Corpus tenu à l'écart (tools/bruit ecart) : dépôts publics jamais utilisés pour régler le moteur, lus à un commit épinglé, sans langage. Par famille de règle : constats sur les fichiers tels quels (aucune hausse admise) et secrets synthétiques retrouvés (baisse de 2 points au plus). Décomptes seulement.",
+  "repositories": [
+    {
+      "name": "giskard",
+      "commit": "g32fb9cf8e9344e9e2847bc22bdcf985a42f1e06c",
+      "date": "2026-12-04",
+      "packVersion": 1,
+      "rules": 426,
+      "limit": 2500,
+      "files": 409,
+      "incomplete": 0,
+      "flagged": 17,
+      "findings": [
+        {
+          "name": "contextual_assignment",
+          "count": 67
+        }
+      ],
+      "synthetic": [
+        {
+          "family": "contextual_assignment",
+          "inserted": 82,
+          "found": 82,
+          "unscanned": 0
+        },
+        {
+          "family": "credential_url",
+          "inserted": 41,
+          "found": 41,
+          "unscanned": 0
+        },
+        {
+          "family": "entropy",
+          "inserted": 40,
+          "found": 40,
+          "unscanned": 0
+        },
+        {
+          "family": "fixed_pattern",
+          "inserted": 205,
+          "found": 205,
+          "unscanned": 0
+        },
+        {
+          "family": "private_key",
+          "inserted": 41,
+          "found": 41,
+          "unscanned": 0
+        }
+      ]
+    },
+    {
+      "name": "gravitee",
+      "commit": "g27aa7888716398deb30fbb41a69cf04292ec529c",
+      "date": "2026-12-04",
+      "packVersion": 1,
+      "rules": 426,
+      "limit": 2500,
+      "files": 2500,
+      "incomplete": 2,
+      "flagged": 113,
+      "findings": [
+        {
+          "name": "contextual_assignment",
+          "count": 285
+        },
+        {
+          "name": "entropy",
+          "count": 150
+        },
+        {
+          "name": "fixed_pattern",
+          "count": 2
+        },
+        {
+          "name": "private_key",
+          "count": 6
+        }
+      ],
+      "synthetic": [
+        {
+          "family": "contextual_assignment",
+          "inserted": 500,
+          "found": 500,
+          "unscanned": 0
+        },
+        {
+          "family": "credential_url",
+          "inserted": 249,
+          "found": 249,
+          "unscanned": 1
+        },
+        {
+          "family": "entropy",
+          "inserted": 250,
+          "found": 246,
+          "unscanned": 0
+        },
+        {
+          "family": "fixed_pattern",
+          "inserted": 1250,
+          "found": 1250,
+          "unscanned": 0
+        },
+        {
+          "family": "private_key",
+          "inserted": 249,
+          "found": 249,
+          "unscanned": 1
+        }
+      ]
+    },
+    {
+      "name": "kong",
+      "commit": "g21032122ab80c973f368f6bc539f53985e7164e8",
+      "date": "2026-12-04",
+      "packVersion": 1,
+      "rules": 426,
+      "limit": 2500,
+      "files": 582,
+      "incomplete": 1,
+      "flagged": 6,
+      "findings": [
+        {
+          "name": "contextual_assignment",
+          "count": 17
+        },
+        {
+          "name": "entropy",
+          "count": 3
+        }
+      ],
+      "synthetic": [
+        {
+          "family": "contextual_assignment",
+          "inserted": 116,
+          "found": 116,
+          "unscanned": 0
+        },
+        {
+          "family": "credential_url",
+          "inserted": 58,
+          "found": 58,
+          "unscanned": 0
+        },
+        {
+          "family": "entropy",
+          "inserted": 58,
+          "found": 56,
+          "unscanned": 0
+        },
+        {
+          "family": "fixed_pattern",
+          "inserted": 291,
+          "found": 291,
+          "unscanned": 1
+        },
+        {
+          "family": "private_key",
+          "inserted": 58,
+          "found": 58,
+          "unscanned": 0
+        }
+      ]
+    },
+    {
+      "name": "skill-scanner",
+      "commit": "gc558c421157c546ec417cf23778ce81a3a8f35fd",
+      "date": "2026-12-04",
+      "packVersion": 1,
+      "rules": 426,
+      "limit": 2500,
+      "files": 728,
+      "incomplete": 8,
+      "flagged": 103,
+      "findings": [
+        {
+          "name": "contextual_assignment",
+          "count": 329
+        },
+        {
+          "name": "credential_url",
+          "count": 10
+        },
+        {
+          "name": "entropy",
+          "count": 46
+        },
+        {
+          "name": "fixed_pattern",
+          "count": 15
+        },
+        {
+          "name": "private_key",
+          "count": 3
+        }
+      ],
+      "synthetic": [
+        {
+          "family": "contextual_assignment",
+          "inserted": 145,
+          "found": 145,
+          "unscanned": 0
+        },
+        {
+          "family": "credential_url",
+          "inserted": 73,
+          "found": 73,
+          "unscanned": 0
+        },
+        {
+          "family": "entropy",
+          "inserted": 72,
+          "found": 72,
+          "unscanned": 0
+        },
+        {
+          "family": "fixed_pattern",
+          "inserted": 359,
+          "found": 359,
+          "unscanned": 6
+        },
+        {
+          "family": "private_key",
+          "inserted": 71,
+          "found": 71,
+          "unscanned": 2
+        }
+      ]
+    }
+  ]
+}
