@@ -84,13 +84,13 @@ func TestPublicAPI(t *testing.T) {
 	}
 	for typ, want := range map[reflect.Type][]string{
 		reflect.TypeFor[Substitution](): {"RuleID", "SecretType", "ByteStart", "ByteEnd", "UTF16Start", "UTF16End", "LocalFingerprint", "Ordinal", "Replacement"},
-		reflect.TypeFor[Options]():      {"Options", "SubstituteLanguage"},
+		reflect.TypeFor[Options]():      {"Options", "SubstituteLanguage", "SubstituteShort"},
 	} {
 		var got []string
 		for i := range typ.NumField() {
 			field := typ.Field(i)
 			switch field.Type.Kind() {
-			case reflect.String, reflect.Int, reflect.Struct:
+			case reflect.String, reflect.Int, reflect.Bool, reflect.Struct:
 			default:
 				t.Errorf("%s.%s : genre %s", typ.Name(), field.Name, field.Type.Kind())
 			}

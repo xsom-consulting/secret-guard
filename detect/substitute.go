@@ -10,7 +10,15 @@
 //	ghp_[secret masqué par xSOM n°2 : jeton GitHub, pas la vraie valeur]
 //	[secret masked by xSOM #1: database password, not the real value]
 //
-// Grammaire exacte et fermée : préfixe de la table fermée substituteRulePrefixes (ou aucun), puis l'une des deux formes
+// Forme courte (v0.14.0), pour le contenu d'un fichier ou la sortie d'une commande, où espaces et crochets cassent la
+// syntaxe : préfixe public facultatif, puis « XSOM_MASQUE_<numéro> » (anglais : « XSOM_MASKED_<numéro> »), sans type :
+//
+//	ghp_XSOM_MASQUE_2
+//
+// Une forme courte n'est jamais suivie d'une lettre, d'un chiffre ou d'un « _ » ; sans préfixe, jamais précédée non plus
+// (FindSubstitutes). Les deux formes d'un même numéro désignent le même Substitut.
+//
+// Grammaire exacte et fermée : préfixe de la table fermée substituteRulePrefixes (ou aucun), puis l'une des formes
 // ci-dessus, octet pour octet, avec un numéro de 1 à 999 999 999 sans zéro de tête (au plus 9 chiffres depuis la
 // v0.13.0, 3 avant) et un type de la table fermée substituteLabels de la même langue (ou SubstituteDefaultLabel). Rien
 // d'autre : ni espace de plus, ni autre casse, ni type d'une autre langue. Le Substitut ne porte rien de la valeur, sauf
@@ -70,6 +78,18 @@ var substituteForms = []substituteForm{
 	{SubstituteFrench, "[secret masqué par xSOM n°", " : ", ", pas la vraie valeur]"},
 	{SubstituteEnglish, "[secret masked by xSOM #", ": ", ", not the real value]"},
 }
+
+// substituteShortForms : début de la forme courte, par langue (même préfixe commun, substituteShortCommon).
+var substituteShortForms = []struct {
+	language SubstituteLanguage
+	open     string
+}{
+	{SubstituteFrench, "XSOM_MASQUE_"},
+	{SubstituteEnglish, "XSOM_MASKED_"},
+}
+
+// substituteShortCommon : début commun des formes courtes, pour les chercher dans un texte.
+const substituteShortCommon = "XSOM_MAS"
 
 // SubstituteDefaultLabel est le type écrit pour une règle absente de la table substituteLabels (Pack du client,
 // entropie…), dans les deux langues.
@@ -307,6 +327,31 @@ func parseSubstituteBody(text []byte) (int, int) {
 		}
 		return 0, 0
 	}
+	return parseShortSubstituteBody(text)
+}
+
+// parseShortSubstituteBody rend la longueur et le numéro de la forme courte qui commence text (sans préfixe), ou 0, 0 :
+// début de la table, numéro sans zéro de tête d'au plus substituteMaxDigits chiffres, puis la fin du texte ou un
+// caractère qui n'est ni une lettre, ni un chiffre, ni « _ ».
+func parseShortSubstituteBody(text []byte) (int, int) {
+	for _, form := range substituteShortForms {
+		if !bytes.HasPrefix(text, []byte(form.open)) {
+			continue
+		}
+		rest := text[len(form.open):]
+		digits := 0
+		for digits < len(rest) && digits <= substituteMaxDigits && isASCIIDigit(rest[digits]) {
+			digits++
+		}
+		if digits == 0 || digits > substituteMaxDigits || rest[0] == '0' || (digits < len(rest) && isWordByte(rest[digits])) {
+			return 0, 0
+		}
+		ordinal, err := strconv.Atoi(string(rest[:digits]))
+		if err != nil {
+			return 0, 0
+		}
+		return len(form.open) + digits, ordinal
+	}
 	return 0, 0
 }
 
@@ -332,12 +377,23 @@ var substitutePrefixesLongestFirst = func() []string {
 // exemple, dont un Substitut (espaces, crochets, dièse) changerait sinon le découpage en mots.
 func FindSubstitutes(text []byte) []SubstituteSpan {
 	var spans []SubstituteSpan
+	// Prochaine position de chaque début de corps (crochet, forme courte), relue seulement une fois dépassée : la
+	// recherche reste linéaire (-1 : plus aucune ; -2 : pas encore cherchée).
+	openAt, shortAt := -2, -2
 	for cursor := 0; cursor < len(text); {
-		open := bytes.IndexByte(text[cursor:], '[')
-		if open < 0 {
+		if openAt != -1 && openAt < cursor {
+			openAt = nextIndex(cursor, bytes.IndexByte(text[cursor:], '['))
+		}
+		if shortAt != -1 && shortAt < cursor {
+			shortAt = nextIndex(cursor, bytes.Index(text[cursor:], []byte(substituteShortCommon)))
+		}
+		at := openAt
+		if shortAt >= 0 && (at < 0 || shortAt < at) {
+			at = shortAt
+		}
+		if at < 0 {
 			break
 		}
-		at := cursor + open
 		length, ordinal := parseSubstituteBody(text[at:])
 		if length == 0 {
 			cursor = at + 1
@@ -350,10 +406,23 @@ func FindSubstitutes(text []byte) []SubstituteSpan {
 				break
 			}
 		}
+		if start == at && text[at] != '[' && at > 0 && isWordByte(text[at-1]) {
+			// Forme courte collée à un mot, sans préfixe de la table : pas un Substitut.
+			cursor = at + 1
+			continue
+		}
 		spans = append(spans, SubstituteSpan{ByteStart: start, ByteEnd: at + length, Ordinal: ordinal})
 		cursor = at + length
 	}
 	return spans
+}
+
+// nextIndex rend la position absolue d'un index relatif à text[cursor:], ou -1.
+func nextIndex(cursor, relative int) int {
+	if relative < 0 {
+		return -1
+	}
+	return cursor + relative
 }
 
 // substituteAt rend la fin du Substitut (préfixe de la table ou aucun, puis corps exact) qui commence text[start:], et
@@ -363,15 +432,21 @@ func substituteAt(text []byte, start int) (int, bool) {
 		return 0, false
 	}
 	rest := text[start:]
-	open := bytes.IndexByte(rest[:min(len(rest), substituteMaxPrefix+1)], '[')
-	if open < 0 || (open > 0 && !substitutePrefixSet[string(rest[:open])]) {
-		return 0, false
+	window := rest[:min(len(rest), substituteMaxPrefix+1)]
+	for open := 0; open < len(window); open++ {
+		// Corps long (« [ ») ou court (« X ») : en tête, ou après un préfixe exact de la table.
+		if c := window[open]; (c != '[' && c != 'X') || (open > 0 && !substitutePrefixSet[string(rest[:open])]) {
+			continue
+		}
+		if length := substituteBodyLength(rest[open:]); length > 0 {
+			return start + open + length, true
+		}
+		if window[open] == '[' {
+			// Comme avant la forme courte : seul le premier crochet est essayé.
+			return 0, false
+		}
 	}
-	length := substituteBodyLength(rest[open:])
-	if length == 0 {
-		return 0, false
-	}
-	return start + open + length, true
+	return 0, false
 }
 
 // isSubstitute dit si value est exactement un Substitut de la grammaire, sans retrait d'espaces : un Substitut est
@@ -431,6 +506,25 @@ func SubstituteText(value []byte, ruleID string, ordinal int, language Substitut
 	}
 	return substitutePrefixOf(value, ruleID) + form.open + strconv.Itoa(ordinal) + form.mid +
 		substituteLabelOf(ruleID, form.language) + form.end, nil
+}
+
+// SubstituteShortText écrit la forme courte du Substitut de value (v0.14.0) : préfixe le plus long de la règle ruleID
+// par lequel commence value (ou aucun), puis « XSOM_MASQUE_<numéro> » (anglais : « XSOM_MASKED_<numéro> »). Rien d'autre
+// de la valeur, ni le type. Mêmes refus que SubstituteText.
+func SubstituteShortText(value []byte, ruleID string, ordinal int, language SubstituteLanguage) (string, error) {
+	if ordinal < MinSubstituteOrdinal || ordinal > MaxSubstituteOrdinal {
+		return "", ErrSubstituteOrdinal
+	}
+	form, ok := substituteFormOf(language)
+	if !ok {
+		return "", ErrSubstituteLanguage
+	}
+	for _, short := range substituteShortForms {
+		if short.language == form.language {
+			return substitutePrefixOf(value, ruleID) + short.open + strconv.Itoa(ordinal), nil
+		}
+	}
+	return "", ErrSubstituteLanguage
 }
 
 // Schémas d'authentification dont le mot n'est pas secret : la valeur qui suit l'est (« Bearer <jeton> »).

@@ -597,8 +597,8 @@ func TestNoExportedFunctionReturnsValue(t *testing.T) {
 		}
 		// Seules fonctions exportées qui rendent du texte : messages d'erreur, clé masquée, Empreinte locale (HMAC sous la
 		// clé de l'appelant, jamais un condensat non salé : TestFingerprint) et Substitut (préfixe public de la table,
-		// numéro et type, rien d'autre de la valeur : TestSubstituteText).
-		textAllowed := map[string]bool{"Error": true, "String": true, "GoString": true, "Fingerprint": true, "SubstituteText": true}
+		// numéro et type, rien d'autre de la valeur : TestSubstituteText, TestShortSubstitute).
+		textAllowed := map[string]bool{"Error": true, "String": true, "GoString": true, "Fingerprint": true, "SubstituteText": true, "SubstituteShortText": true}
 		// Seules fonctions exportées qui rendent des octets : le texte de l'appelant sans les valeurs détectées, chaque
 		// étendue remplacée par un libellé (TestRedactLeavesNoValue).
 		bytesAllowed := map[string]bool{"Redact": true, "RedactAndRescan": true}

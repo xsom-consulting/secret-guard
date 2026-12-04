@@ -222,6 +222,31 @@ func TestExpurgate(t *testing.T) {
 			}
 		}
 	})
+	t.Run("forme courte : un .env garde une ligne CLE=valeur, sans espace ni crochet", func(t *testing.T) {
+		key := "CLE_GITHUB"
+		content := []byte(key + "=" + token + "\nAUTRE=valeur\n")
+		text, subs, result := ExpurgateAndRescan(content, rules, nil, Options{SubstituteShort: true}, startOrdinals(1))
+		short := "gh" + "p_" + "XSOM_" + "MASQUE_1"
+		if result.Failure != detect.SanitizeNone || len(subs) != 1 || string(text) != key+"="+short+"\nAUTRE=valeur\n" {
+			t.Fatalf("%q %+v %+v", text, subs, result)
+		}
+		if again := detect.Scan(text, rules, detect.Options{}); !again.Complete || len(again.Findings) > 0 {
+			t.Fatalf("forme courte détectée : %+v", again.Findings)
+		}
+		long, _, _ := ExpurgateAndRescan(content, rules, nil, Options{}, startOrdinals(1))
+		if !bytes.Contains(long, []byte("[")) {
+			t.Fatalf("forme longue attendue sans l'option : %q", long)
+		}
+	})
+	t.Run("forme courte collée à une lettre, un chiffre ou un _ : forme longue (le numéro ne change pas à la relecture)", func(t *testing.T) {
+		content := []byte("a0123456789b 0123456789 x0123456789")
+		findings := []detect.Finding{{RuleID: "a", ByteStart: 1, ByteEnd: 11}, {RuleID: "b", ByteStart: 13, ByteEnd: 23}, {RuleID: "c", ByteStart: 25, ByteEnd: 35}}
+		text, _, _, err := expurgate(content, findings, nil, nil, nil, startOrdinals(1), detect.SubstituteFrench, true)
+		short := "XSOM_" + "MASQUE_2"
+		if err != nil || string(text) != "a"+subFR("", 1, "secret")+"b "+short+" x"+subFR("", 3, "secret") {
+			t.Fatalf("%q %v", text, err)
+		}
+	})
 }
 
 func TestExpurgateRefusals(t *testing.T) {
