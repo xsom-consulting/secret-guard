@@ -1289,8 +1289,9 @@ hasard passe pour un nom avec une probabilité d'au plus 2^-4 (inégalité de Ma
   si l'une ou l'autre l'admet), sans les remplacer : sur les chemins faits de petits morceaux mêlés de chiffres
   (`llama-v3p1-70b-instruct`, identifiants d'avis de sécurité, routes à UUID, identifiants d'image), il fait moins bien
   qu'elles, et les retirer faisait monter le banc de bruit (gitleaks +10, litellm +24, promptfoo +4 constats). Dans la
-  suite d'un chemin après un point, le modèle aléatoire prend l'alphabet de toute la suite : un segment n'est pas jugé
-  sur un alphabet plus petit que celui de son chemin.
+  suite d'un chemin après un point, chaque segment est jugé sur son propre alphabet (`isNamedSegment`) : un jeton de
+  minuscules et chiffres dans un chemin à majuscules et tirets n'en reçoit aucune avance, et la borne vaut pour chaque
+  segment (`TestPathSegmentRarelyMatches`).
 - **Règle de parité gardée** : dans un chemin relatif, un mot à sigle mêlé (deux majuscules puis une minuscule,
   `VSCode`) n'est pas un nom. Le cas de l'origine « does not broadly exempt a path-shaped entropy candidate » garde son
   constat. Hors chemin relatif, le sigle mêlé est jugé par le score (`VSCodeExtensionHostProcess` est un nom).
@@ -1302,7 +1303,7 @@ hasard passe pour un nom avec une probabilité d'au plus 2^-4 (inégalité de Ma
 - **Jeu de caractères écrit en clair** : une valeur faite seulement de suites croissantes de 8 caractères ou plus d'une
   même classe, avec ou sans trous (`abcdefghijklmnopqrstuvwxyz`, `ABCDEFGHJKMNPQRSTUVWXYZ` sans les lettres qui se
   confondent, alphabet base62 écrit dans le code), n'est pas un secret. Une suite aléatoire de 8 caractères
-  alphanumériques est croissante dans une même classe moins d'une fois sur cent millions. Précédé d'un préfixe
+  alphanumériques est croissante dans une même classe environ 1,4 fois sur cent millions. Précédé d'un préfixe
   (`toolu_0123456789abcdef`, fausse clé de documentation), l'alphabet reste un candidat : le banc de comparaison
   Betterleaks attend ces fausses clés (`TestComparisonBetterleaks`).
 - **Données** : la table vient des mots du code et des chemins des cinq dépôts du banc de bruit
@@ -1323,8 +1324,9 @@ hasard passe pour un nom avec une probabilité d'au plus 2^-4 (inégalité de Ma
   un nom sensible, la règle contextuelle la garde.
 - **Ce qui est signalé en plus** : une suite aléatoire de minuscules seules, qu'aucune règle de forme ne distinguait d'un
   nom ; un préfixe suivi d'un alphabet (`toolu_0123456789abcdef`, quatre constats d'un fichier d'essais de LiteLLM),
-  que la règle des mots hexadécimaux courts écartait. Un jeton accolé à un long identifiant (`SubscriptionOverviewLinesElemCurrencyEUR_` suivi d'un jeton) reste
-  signalé.
+  que la règle des mots hexadécimaux courts écartait. Un jeton ou une clé hexadécimale de 32 à 64 chiffres accolés à un
+  long identifiant (`SubscriptionOverviewLinesElemCurrencyEUR_` suivi d'un jeton) restent signalés : hors d'un
+  chemin, le plancher par mot vaut aussi pour un mot hexadécimal long (`TestEntropyKeepsTokensBesideNames`).
 
 Corpus de parité (299 constats `high_entropy`), `TestNoiseEntropyCorpus`, `TestComparisonBetterleaks` : inchangés. Banc de
 bruit et corpus tenu à l'écart : [docs/bench.md](docs/bench.md).

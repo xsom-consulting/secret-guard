@@ -284,3 +284,24 @@ func TestIsLongNameWord(t *testing.T) {
 		}
 	}
 }
+
+// TestPathSegmentRarelyMatches : le score de mot ne fait d'un segment aléatoire de la suite d'un chemin (après un
+// point) un nom que rarement, jugé sur l'alphabet du segment. Ce que les règles de chemin admettaient déjà (un mot de
+// 13 à 24 lettres d'une même casse, isLongNameWord, v0.5.1) n'est pas compté.
+func TestPathSegmentRarelyMatches(t *testing.T) {
+	const samples = 100_000
+	for _, alphabet := range []string{"abcdefghijklmnopqrstuvwxyz0123456789", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"} {
+		for _, n := range []int{16, 20, 24} {
+			matched := 0
+			for range samples {
+				segment := []byte(randomFrom(t, alphabet, n))
+				if isNamedSegment(segment) && !isShortWords(segment) && !entropyExcluded(segment) {
+					matched++
+				}
+			}
+			if matched > samples/100_000 {
+				t.Errorf("%d caractères de %.3s… : %d segments aléatoires sur %d sont des noms", n, alphabet, matched, samples)
+			}
+		}
+	}
+}

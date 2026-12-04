@@ -32,7 +32,7 @@ func TestIsWordName(t *testing.T) {
 		"cp-out/Zq8Lr2Vx9Mn4Kp7Tw3Yb6Hc1Jd5":                      false,
 		"aGVsbG8gd29ybGQgaGVsbG8gd29ybGQ":                         false,
 		"PolyForm+Small":                                          false,
-		// Identifiants générés longs (isGeneratedIdentifier), seuls ou dans un nom à soulignés.
+		// Identifiants générés longs, seuls ou dans un nom à soulignés.
 		"JobFamilySubscriptionTemplateSetRequestItemsElemAiServiceMistralLeChat": true,
 		"TestFR16LoopbackListenerIsExclusive":                                    true,
 		"UsageBatchRecordsElemSizeBucketA2K":                                     true,
@@ -192,12 +192,43 @@ func TestEntropyKeepsTokensBesideNames(t *testing.T) {
 			"hexadécimal de 40 dans un chemin":           "secrets/" + hex + "/" + token,
 			"jeton après un identifiant généré":          "SubscriptionOverviewLinesElemCurrencyEUR_" + token,
 			"jeton devant un identifiant généré":         token + "_TestFR16LoopbackListenerIsExclusive",
+			"clé hexadécimale de 32 après un identifiant généré": strongBeside(t, "",
+				"SubscriptionOverviewLinesElemVerificationsElem_", "0123456789abcdef", 32),
+			"clé hexadécimale de 40 après un nom": strongBeside(t, "", "BillingWebhookConfigurationItem_", "0123456789abcdef", 40),
+			"jeton de minuscules et chiffres dans un chemin d'URL": strongBeside(t, "https://exemple.",
+				"fr/Users/My-Docs_2/", "abcdefghijklmnopqrstuvwxyz0123456789", 20),
 		} {
 			if n := entropyFindings(t, rules, content); n == 0 {
 				t.Fatalf("%s : jeton non détecté", name)
 			}
 		}
 	}
+}
+
+// randomFrom rend une suite de n caractères tirés au hasard dans alphabet.
+func randomFrom(t *testing.T, alphabet string, n int) string {
+	t.Helper()
+	raw := make([]byte, n)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	for i, b := range raw {
+		raw[i] = alphabet[int(b)%len(alphabet)]
+	}
+	return string(raw)
+}
+
+// strongBeside rend lead + prefix + n caractères tirés dans alphabet, au premier tirage où prefix suivi du tirage (le
+// candidat d'entropie) atteint le seuil de Shannon de l'entropie : l'essai porte sur le score de mot, pas sur ce seuil.
+func strongBeside(t *testing.T, lead, prefix, alphabet string, n int) string {
+	t.Helper()
+	for range 1000 {
+		if candidate := prefix + randomFrom(t, alphabet, n); shannonBits(candidate) >= drawnEntropyMin {
+			return lead + candidate
+		}
+	}
+	t.Fatal("aucun tirage d'entropie suffisante en 1 000 essais")
+	return ""
 }
 
 func TestIsProviderObjectID(t *testing.T) {

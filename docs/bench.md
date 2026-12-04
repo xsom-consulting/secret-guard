@@ -192,7 +192,9 @@ Le score de mot remplace les règles de forme des noms (détail dans `UPSTREAM.m
 | Gitleaks | 543 | 537 | 105 | 99 |
 
 Le rapport commité portait 908 constats pour xSOM Fleet : 102 constats `fr_siret` y restaient d'avant la v0.12.0, où le
-SIRET est devenu une règle « à activer » sans que le rapport soit réécrit. Aucune autre règle ne change.
+SIRET est devenu une règle « à activer » sans que le rapport soit réécrit, et un constat d'entropie de forme
+« chemin » (371 au rapport, 370 en v0.14.0), écarté par une version postérieure au rapport du 23 novembre (sans doute
+la v0.13.2, noms en casse mêlée dans un chemin relatif). Aucune autre règle ne change.
 
 Constats d'entropie par forme, ce qui change (v0.14.0 → v0.15.0) :
 

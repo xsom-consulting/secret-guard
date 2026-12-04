@@ -52,11 +52,19 @@ func isPathContinuation(v *view, start int, value []byte) bool {
 		return true
 	}
 	for _, segment := range bytes.Split(value, []byte("/")) {
-		if utf16Units(segment) >= 16 && !entropyExcluded(segment) && !isShortWords(segment) && !wordName(segment, true, value) {
+		if utf16Units(segment) >= 16 && !isNamedSegment(segment) {
 			return false
 		}
 	}
 	return true
+}
+
+// isNamedSegment dit si un segment de 16 unités ou plus de la suite d'un chemin est un nom : exclu de l'entropie, fait
+// de mots courts (isShortWords), ou nom pour le score de mot. Le modèle aléatoire du score prend l'alphabet du segment
+// seul : un jeton tiré dans un alphabet plus petit que celui du chemin (minuscules et chiffres dans un chemin à
+// majuscules et tirets) n'en reçoit aucune avance, et la borne du score vaut pour chaque segment.
+func isNamedSegment(segment []byte) bool {
+	return entropyExcluded(segment) || isShortWords(segment) || wordName(segment, true)
 }
 
 // isNameWord dit si word est un mot de nom de dossier : 12 caractères au plus, en minuscules (« frontend »), avec une

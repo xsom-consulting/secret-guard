@@ -78,7 +78,7 @@ const (
 
 // isWordName dit si value, candidat d'entropie, a la forme d'un nom (wordName, sans identifiant public).
 func isWordName(value []byte) bool {
-	return wordName(value, false, value)
+	return wordName(value, false)
 }
 
 // wordName dit si value a la forme d'un nom :
@@ -96,21 +96,21 @@ func isWordName(value []byte) bool {
 //   - dans un chemin relatif (une barre oblique, sans publicIDs), aucun mot qui mêle un sigle et des minuscules
 //     (hasAcronymHump).
 //
-// Le modèle aléatoire est celui de l'alphabet de context : le candidat entier, ou, pour un segment d'un chemin coupé
-// par un point (isPathContinuation), le candidat dont il fait partie. Avec publicIDs (ce segment), un mot hexadécimal
-// de 32, 40 ou 64 chiffres (isPublicID) compte comme un mot hexadécimal court.
-func wordName(value []byte, publicIDs bool, context []byte) bool {
+// Le modèle aléatoire est celui de l'alphabet de value : le candidat entier, ou un segment d'un chemin coupé par un
+// point (isNamedSegment), jugé seul pour que la borne vaille pour chaque segment. Avec publicIDs (ce segment), un mot
+// hexadécimal de 32, 40 ou 64 chiffres (isPublicID) compte comme un mot hexadécimal court.
+func wordName(value []byte, publicIDs bool) bool {
 	if isCharacterSet(value) {
 		return true
 	}
-	gap, ok := wordGap(value, publicIDs, context)
+	gap, ok := wordGap(value, publicIDs)
 	return ok && gap >= wordNameMargin
 }
 
-// wordGap rend l'écart, en huitièmes de bit, entre le coût de value sous le modèle aléatoire de l'alphabet de context
+// wordGap rend l'écart, en huitièmes de bit, entre le coût de value sous le modèle aléatoire de son alphabet
 // et son coût sous le modèle de nom ; faux si value n'est pas admissible (caractère hors des noms, valeur
 // hexadécimale, mot sous son plancher, sigle mêlé dans un chemin relatif : wordName).
-func wordGap(value []byte, publicIDs bool, context []byte) (int, bool) {
+func wordGap(value []byte, publicIDs bool) (int, bool) {
 	nonHex := false
 	for _, c := range value {
 		switch {
@@ -128,7 +128,7 @@ func wordGap(value []byte, publicIDs bool, context []byte) (int, bool) {
 	}
 	var lower, upper, digit bool
 	var separators [3]bool
-	for _, c := range context {
+	for _, c := range value {
 		switch {
 		case isLower(c):
 			lower = true
@@ -169,7 +169,7 @@ func wordGap(value []byte, publicIDs bool, context []byte) (int, bool) {
 				return 0, false
 			}
 			cost := pieceCost(word, publicIDs)
-			if len(word) >= wordFloorMin && !isShortHexWord(word) && !isPublicID(word) &&
+			if len(word) >= wordFloorMin && !isShortHexWord(word) && (!publicIDs || !isPublicID(word)) &&
 				cost > min(len(word)*perChar, blockCost(word))+wordFloorSlack {
 				return 0, false
 			}
@@ -272,7 +272,7 @@ const characterSetRunMin = 8
 // « ABC…XYZabc…xyz0123456789 », « ABCDEFGHJKMNPQRSTUVWXYZ » sans les lettres qui se confondent), chacune de
 // characterSetRunMin au moins, dans une même classe (minuscules, majuscules, chiffres) : un jeu de caractères écrit en
 // clair, qui ne porte aucun secret. Une suite aléatoire de 8 caractères alphanumériques est croissante dans une même
-// classe moins d'une fois sur cent millions. La table du score de mot n'apprend pas les suites alphabétiques
+// classe environ 1,4 fois sur cent millions. La table du score de mot n'apprend pas les suites alphabétiques
 // (tools/bruit/motscore.go) : une fausse clé qui mêle de telles suites à autre chose
 // (un préfixe de fournisseur, « _ », puis l'alphabet) reste un candidat.
 func isCharacterSet(value []byte) bool {
