@@ -1269,3 +1269,62 @@ majuscules, « : », une espace, un identifiant de test (sous-tests séparés pa
 autre séparateur, un texte avant le « --- » ou après la durée, une ligne sans durée restent des affectations
 (`TestTestRunnerResultIsNotPassword`). `vectors/noise.json` reçoit trois cas « vecu/go-test- » (PASS, FAIL, SKIP),
 chacun sans langage puis avec le langage shellscript.
+
+## Score de mot (v0.15.0)
+
+**Écart d'analyse modifié, sans effet sur le corpus de parité** (`detect/wordscore.go`, table générée
+`detect/wordscore_table.go`, générateur `go run ./tools/bruit motscore`). L'avertissement d'entropie écartait les noms
+par des règles de forme écrites une par faux positif relevé. Un seul test de vraisemblance les remplace : un candidat a
+la forme d'un nom si son coût sous un modèle de nom (mots dont les lettres suivent des fréquences de suites de trois
+lettres, suites de chiffres, mots hexadécimaux courts, séparateurs) est plus bas d'au moins 4 bits que son coût sous le
+modèle aléatoire du plus petit alphabet qui le contient. Le modèle de nom est une distribution : une suite tirée au
+hasard passe pour un nom avec une probabilité d'au plus 2^-4 (inégalité de Markov), et le taux mesuré est bien plus bas
+(ci-dessous). Tout est compté en huitièmes de bit entiers : le moteur natif et le WebAssembly décident pareil.
+
+- **Règles remplacées** : les noms de la v0.5.1 et de la v0.8.1 (`isEntropyName`, `hasAcronymHump` hors chemin
+  relatif), les identifiants générés longs de la v0.10.0 (`isGeneratedIdentifier`, `generatedWords`), les noms en tirets
+  de la v0.4.3 (`isWordSlug`). Les sections de ces versions décrivent l'état jusqu'à la v0.14.0.
+- **Règles gardées, et pourquoi** : les règles de chemin (`detect/entropypath.go` : `isNameWord`, `isLongNameWord`,
+  `isShortWords`, `isPublicID`, `isMixedToken`, v0.4.3 à v0.13.2). Le score s'y ajoute (un segment de chemin est écarté
+  si l'une ou l'autre l'admet), sans les remplacer : sur les chemins faits de petits morceaux mêlés de chiffres
+  (`llama-v3p1-70b-instruct`, identifiants d'avis de sécurité, routes à UUID, identifiants d'image), il fait moins bien
+  qu'elles, et les retirer faisait monter le banc de bruit (gitleaks +10, litellm +24, promptfoo +4 constats). Dans la
+  suite d'un chemin après un point, le modèle aléatoire prend l'alphabet de toute la suite : un segment n'est pas jugé
+  sur un alphabet plus petit que celui de son chemin.
+- **Règle de parité gardée** : dans un chemin relatif, un mot à sigle mêlé (deux majuscules puis une minuscule,
+  `VSCode`) n'est pas un nom. Le cas de l'origine « does not broadly exempt a path-shaped entropy candidate » garde son
+  constat. Hors chemin relatif, le sigle mêlé est jugé par le score (`VSCodeExtensionHostProcess` est un nom).
+- **Plancher par mot** : dans un candidat, chaque mot de 8 caractères ou plus (hors mot hexadécimal court et identifiant
+  public) doit coûter au plus un bit de plus sous le modèle de nom que sous le modèle aléatoire et que sous un modèle de
+  blocs d'une seule classe : un jeton accolé à un long identifiant n'est pas porté par lui, et une fausse clé faite de
+  suites alphabétiques non plus. Le bit de marge laisse passer deux mots accolés sans changement de casse (`ghidramcp`,
+  `openwebui` dans le chemin d'une URL).
+- **Jeu de caractères écrit en clair** : une valeur faite seulement de suites croissantes de 8 caractères ou plus d'une
+  même classe, avec ou sans trous (`abcdefghijklmnopqrstuvwxyz`, `ABCDEFGHJKMNPQRSTUVWXYZ` sans les lettres qui se
+  confondent, alphabet base62 écrit dans le code), n'est pas un secret. Une suite aléatoire de 8 caractères
+  alphanumériques est croissante dans une même classe moins d'une fois sur cent millions. Précédé d'un préfixe
+  (`toolu_0123456789abcdef`, fausse clé de documentation), l'alphabet reste un candidat : le banc de comparaison
+  Betterleaks attend ces fausses clés (`TestComparisonBetterleaks`).
+- **Données** : la table vient des mots du code et des chemins des cinq dépôts du banc de bruit
+  (`tools/bruit/rapport.json`, lus au commit épinglé : 70 115 mots distincts, chacun compté une fois, sans les mots qui
+  portent une suite alphabétique de 4 lettres), jamais du corpus tenu à l'écart. Seule une table de 19 683 coûts est
+  gardée dans le moteur, faite de comptes agrégés : ni mot, ni chemin, ni ligne de ces dépôts. Elle est publiée sous la
+  licence du moteur (Apache-2.0).
+- **Mesures du 4 décembre 2026** : sur 1,5 million de suites aléatoires par longueur (alphanumérique, base64,
+  base64url), aucune n'a la forme d'un nom à 20, 32 et 48 caractères ; sur 200 000 suites de lettres en casse mêlée par
+  longueur, aucune. Les règles remplacées en laissaient passer 1,4 sur 10 000 à 20 caractères, 3 sur 10 000 en lettres
+  seules à 32 caractères, et toutes les suites de minuscules seules. Essais : `TestEntropyNameRarelyMatchesTokens`
+  (bornes ramenées à 3 pour 100 000 à 20 caractères et 3 pour un million à 32 et 48), `TestEntropyNameRarelyMatchesLetters`
+  (1 pour 100 000 à chaque longueur), `TestWordNameAdmitsDrawnNames` (100 000 noms tirés de 4 à 8 mots réels, en casse
+  de chameau, à soulignés, en tirets, en chemin : aucun refusé), `TestWordScoreTableIsADistribution`, `TestIsWordName`.
+- **Ce qui n'est plus signalé** : un nom ordinaire hors des formes d'avant (sigle mêlé hors chemin relatif, mot long à
+  chiffre, mots longs sans casse de chameau `subscriptionoverviewlineselem`). Comme avant, une phrase de passe faite de
+  mots ordinaires accolés ou en tirets, sans nom sensible devant elle, n'a pas d'avertissement d'entropie ; affectée à
+  un nom sensible, la règle contextuelle la garde.
+- **Ce qui est signalé en plus** : une suite aléatoire de minuscules seules, qu'aucune règle de forme ne distinguait d'un
+  nom ; un préfixe suivi d'un alphabet (`toolu_0123456789abcdef`, quatre constats d'un fichier d'essais de LiteLLM),
+  que la règle des mots hexadécimaux courts écartait. Un jeton accolé à un long identifiant (`SubscriptionOverviewLinesElemCurrencyEUR_` suivi d'un jeton) reste
+  signalé.
+
+Corpus de parité (299 constats `high_entropy`), `TestNoiseEntropyCorpus`, `TestComparisonBetterleaks` : inchangés. Banc de
+bruit et corpus tenu à l'écart : [docs/bench.md](docs/bench.md).
