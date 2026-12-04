@@ -222,6 +222,22 @@ func TestExpurgate(t *testing.T) {
 			}
 		}
 	})
+	t.Run("forme courte : un .env garde une ligne CLE=valeur, sans espace ni crochet", func(t *testing.T) {
+		key := "CLE_GITHUB"
+		content := []byte(key + "=" + token + "\nAUTRE=valeur\n")
+		text, subs, result := ExpurgateAndRescan(content, rules, nil, Options{SubstituteShort: true}, startOrdinals(1))
+		short := "gh" + "p_" + "XSOM_" + "MASQUE_1"
+		if result.Failure != detect.SanitizeNone || len(subs) != 1 || string(text) != key+"="+short+"\nAUTRE=valeur\n" {
+			t.Fatalf("%q %+v %+v", text, subs, result)
+		}
+		if again := detect.Scan(text, rules, detect.Options{}); !again.Complete || len(again.Findings) > 0 {
+			t.Fatalf("forme courte détectée : %+v", again.Findings)
+		}
+		long, _, _ := ExpurgateAndRescan(content, rules, nil, Options{}, startOrdinals(1))
+		if !bytes.Contains(long, []byte("[")) {
+			t.Fatalf("forme longue attendue sans l'option : %q", long)
+		}
+	})
 }
 
 func TestExpurgateRefusals(t *testing.T) {

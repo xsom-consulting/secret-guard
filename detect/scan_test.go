@@ -457,7 +457,7 @@ func TestFindingNeverCarriesValue(t *testing.T) {
 			// LoadRulesWithOptIn et OptInRuleIDs (v0.9.0) : règles « à activer », des identifiants de règles.
 			"DecisionForLevel", "FindSubstitutes", "Fingerprint", "LoadRules", "LoadRulesWithOptIn", "NewFingerprintKey",
 			"OptInRuleIDs", "Redact", "RedactAndRescan", "Scan", "ScanWith", "ScanWithFingerprint", "SecretRange", "SubstituteLabels",
-			"SubstitutePrefixes", "SubstituteText",
+			"SubstitutePrefixes", "SubstituteShortText", "SubstituteText",
 			"méthode Error", "méthode FirstLineSecretEnd", "méthode GoString", "méthode Has", "méthode String",
 			"méthode Unwrap", "méthode Usable", "méthode Valid", "méthode Wipe",
 		}; !slices.Equal(funcs, want) {

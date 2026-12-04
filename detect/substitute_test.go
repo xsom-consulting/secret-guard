@@ -31,6 +31,15 @@ func subEN(prefix string, n int, label string) string {
 	return prefix + "[secret masked by xSOM #" + strconv.Itoa(n) + ": " + label + ", not the real value]"
 }
 
+// subShort écrit à l'exécution la forme courte attendue (v0.14.0) : préfixe, début de la langue, numéro.
+func subShort(prefix string, n int, language SubstituteLanguage) string {
+	open := "XSOM_" + "MASQUE_"
+	if language == SubstituteEnglish {
+		open = "XSOM_" + "MASKED_"
+	}
+	return prefix + open + strconv.Itoa(n)
+}
+
 // oldSubstitute écrit à l'exécution un Substitut de l'ancienne forme (préfixe, X, numéro).
 func oldSubstitute(prefix string, filler int, n string) string {
 	return prefix + strings.Repeat("X", filler) + n
@@ -292,9 +301,13 @@ func neverDetectedSubstitutes() []string {
 			for _, n := range []int{1, 999} {
 				substitutes = append(substitutes,
 					subFR(prefix, n, substituteLabelOf(r.ruleID, SubstituteFrench)), subFR(prefix, n, SubstituteDefaultLabel),
-					subEN(prefix, n, substituteLabelOf(r.ruleID, SubstituteEnglish)), subEN(prefix, n, SubstituteDefaultLabel))
+					subEN(prefix, n, substituteLabelOf(r.ruleID, SubstituteEnglish)), subEN(prefix, n, SubstituteDefaultLabel),
+					subShort(prefix, n, SubstituteFrench), subShort(prefix, n, SubstituteEnglish))
 			}
 		}
+	}
+	for _, n := range []int{1, 42, 999_999_999} {
+		substitutes = append(substitutes, subShort("", n, SubstituteFrench), subShort("", n, SubstituteEnglish))
 	}
 	return substitutes
 }
@@ -452,6 +465,54 @@ func FuzzFindSubstitutes(f *testing.F) {
 				t.Fatalf("%+v", s)
 			}
 			cursor = s.ByteEnd
+		}
+	})
+}
+
+func TestShortSubstitute(t *testing.T) {
+	fr, en := subShort("", 7, SubstituteFrench), subShort("", 7, SubstituteEnglish)
+	t.Run("forme courte : écrite par SubstituteShortText, reconnue par isSubstitute avec ou sans préfixe", func(t *testing.T) {
+		value := []byte("ghp_" + strings.Repeat("a1B2", 9))
+		for language, want := range map[SubstituteLanguage]string{"": subShort("ghp_", 7, SubstituteFrench), SubstituteFrench: subShort("ghp_", 7, SubstituteFrench), SubstituteEnglish: subShort("ghp_", 7, SubstituteEnglish)} {
+			got, err := SubstituteShortText(value, "github_token", 7, language)
+			if err != nil || got != want || !isSubstitute([]byte(got)) {
+				t.Errorf("%q : %q, %v", language, got, err)
+			}
+		}
+		if _, err := SubstituteShortText(value, "github_token", 0, SubstituteFrench); !errors.Is(err, ErrSubstituteOrdinal) {
+			t.Errorf("numéro 0 : %v", err)
+		}
+		if _, err := SubstituteShortText(value, "github_token", 1, "de"); !errors.Is(err, ErrSubstituteLanguage) {
+			t.Errorf("langue inconnue : %v", err)
+		}
+		for _, ok := range []string{fr, en, subShort("ghp_", 1, SubstituteFrench), subShort("", 999_999_999, SubstituteFrench)} {
+			if !isSubstitute([]byte(ok)) {
+				t.Errorf("%q non reconnu", ok)
+			}
+		}
+	})
+	t.Run("forme courte collée à un mot, numéro hors forme : pas un Substitut", func(t *testing.T) {
+		for _, bad := range []string{fr + "x", fr + "_", "XSOM_" + "MASQUE_" + "01", "XSOM_" + "MASQUE_", "XSOM_" + "MASQUE_" + "1234567890", "foo" + fr, "xsom_" + "masque_" + "7"} {
+			if isSubstitute([]byte(bad)) {
+				t.Errorf("%q reconnu", bad)
+			}
+		}
+		if spans := FindSubstitutes([]byte("a=foo" + fr + " b=" + fr + "x c=_" + fr)); len(spans) != 0 {
+			t.Errorf("collé à un mot : %+v", spans)
+		}
+	})
+	t.Run("FindSubstitutes : formes courte et longue, préfixe compris, dans l'ordre", func(t *testing.T) {
+		long := subFR("", 2, SubstituteDefaultLabel)
+		short := subShort("ghp_", 3, SubstituteFrench)
+		text := "A=" + short + "\nB=" + long + " C=\"" + en + "\""
+		spans := FindSubstitutes([]byte(text))
+		want := []SubstituteSpan{
+			{ByteStart: 2, ByteEnd: 2 + len(short), Ordinal: 3},
+			{ByteStart: strings.Index(text, long), ByteEnd: strings.Index(text, long) + len(long), Ordinal: 2},
+			{ByteStart: strings.Index(text, en), ByteEnd: strings.Index(text, en) + len(en), Ordinal: 7},
+		}
+		if !slices.Equal(spans, want) {
+			t.Errorf("%+v, attendu %+v", spans, want)
 		}
 	})
 }

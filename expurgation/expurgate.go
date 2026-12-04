@@ -56,6 +56,10 @@ type Options struct {
 	// sans effet sur l'analyse. Une autre valeur que detect.SubstituteFrench, detect.SubstituteEnglish ou vide fait
 	// échouer l'expurgation.
 	SubstituteLanguage detect.SubstituteLanguage
+	// SubstituteShort demande la forme courte des Substituts (detect.SubstituteShortText, v0.14.0 : préfixe public puis
+	// « XSOM_MASQUE_<numéro> »), pour le contenu d'un fichier ou la sortie d'une commande ; faux : forme longue. Sans
+	// effet sur l'analyse : les deux formes sont des valeurs fictives pour le moteur.
+	SubstituteShort bool
 }
 
 // Substitution décrit un Substitut posé par Expurgate : règle et type de secret du constat représentatif (le premier
@@ -112,7 +116,7 @@ func Expurgate(content []byte, result detect.Result, ordinal func(detect.Finding
 	if !result.Complete || result.Failure != detect.FailureNone {
 		return nil, nil, ErrIncomplete
 	}
-	text, substitutions, _, err := expurgate(content, result.Findings, nil, nil, nil, ordinal, detect.SubstituteFrench)
+	text, substitutions, _, err := expurgate(content, result.Findings, nil, nil, nil, ordinal, detect.SubstituteFrench, false)
 	return text, substitutions, err
 }
 
@@ -172,7 +176,7 @@ func ExpurgateAndRescan(content []byte, rules *detect.Rules, key *detect.Fingerp
 	}
 	var widened []detect.Finding
 	for step := 0; ; step++ {
-		text, substitutions, spans, err := expurgate(content, initial.Findings, widened, rules, key, ordinal, options.SubstituteLanguage)
+		text, substitutions, spans, err := expurgate(content, initial.Findings, widened, rules, key, ordinal, options.SubstituteLanguage, options.SubstituteShort)
 		if err != nil {
 			failure := detect.SanitizeIncomplete
 			if errors.Is(err, ErrOrdinal) {
@@ -206,7 +210,11 @@ func ExpurgateAndRescan(content []byte, rules *detect.Rules, key *detect.Fingerp
 // rules, à leur première ligne quand elle est à elle seule un secret de leur règle : Rules.FirstLineSecretEnd), étendues
 // élargies (widened) gardées entières, fusion, Empreintes locales (substitutionFingerprint), numéros, puis texte écrit
 // dans un seul tableau à sa taille exacte.
-func expurgate(content []byte, findings, widened []detect.Finding, rules *detect.Rules, key *detect.FingerprintKey, ordinal func(detect.Finding) (int, bool), language detect.SubstituteLanguage) ([]byte, []Substitution, []expurgatedSpan, error) {
+func expurgate(content []byte, findings, widened []detect.Finding, rules *detect.Rules, key *detect.FingerprintKey, ordinal func(detect.Finding) (int, bool), language detect.SubstituteLanguage, short bool) ([]byte, []Substitution, []expurgatedSpan, error) {
+	write := substituteText
+	if short {
+		write = substituteShortText
+	}
 	if !utf8.Valid(content) {
 		return nil, nil, nil, ErrEncoding
 	}
@@ -252,7 +260,7 @@ func expurgate(content []byte, findings, widened []detect.Finding, rules *detect
 		if !ok {
 			return nil, nil, nil, ErrOrdinal
 		}
-		replacement, err := substituteText(content[rep.ByteStart:rep.ByteEnd], rep.RuleID, number, language)
+		replacement, err := write(content[rep.ByteStart:rep.ByteEnd], rep.RuleID, number, language)
 		switch {
 		case errors.Is(err, detect.ErrSubstituteOrdinal):
 			return nil, nil, nil, ErrOrdinal
@@ -309,6 +317,9 @@ func substitutionFingerprint(content []byte, findings []detect.Finding, rep dete
 
 // substituteText est l'écrivain des Substituts (detect.SubstituteText) ; couture de test (refus inattendu).
 var substituteText = detect.SubstituteText
+
+// substituteShortText est l'écrivain de la forme courte (detect.SubstituteShortText).
+var substituteShortText = detect.SubstituteShortText
 
 // incomplete est le résultat d'une analyse incomplète : aucun constat (Complete faux).
 func incomplete(failure detect.Failure) detect.Result { return detect.Result{Failure: failure} }
