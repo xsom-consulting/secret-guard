@@ -377,15 +377,23 @@ var substitutePrefixesLongestFirst = func() []string {
 // exemple, dont un Substitut (espaces, crochets, dièse) changerait sinon le découpage en mots.
 func FindSubstitutes(text []byte) []SubstituteSpan {
 	var spans []SubstituteSpan
+	// Prochaine position de chaque début de corps (crochet, forme courte), relue seulement une fois dépassée : la
+	// recherche reste linéaire (-1 : plus aucune ; -2 : pas encore cherchée).
+	openAt, shortAt := -2, -2
 	for cursor := 0; cursor < len(text); {
-		open := bytes.IndexByte(text[cursor:], '[')
-		if short := bytes.Index(text[cursor:], []byte(substituteShortCommon)); short >= 0 && (open < 0 || short < open) {
-			open = short
+		if openAt != -1 && openAt < cursor {
+			openAt = nextIndex(cursor, bytes.IndexByte(text[cursor:], '['))
 		}
-		if open < 0 {
+		if shortAt != -1 && shortAt < cursor {
+			shortAt = nextIndex(cursor, bytes.Index(text[cursor:], []byte(substituteShortCommon)))
+		}
+		at := openAt
+		if shortAt >= 0 && (at < 0 || shortAt < at) {
+			at = shortAt
+		}
+		if at < 0 {
 			break
 		}
-		at := cursor + open
 		length, ordinal := parseSubstituteBody(text[at:])
 		if length == 0 {
 			cursor = at + 1
@@ -407,6 +415,14 @@ func FindSubstitutes(text []byte) []SubstituteSpan {
 		cursor = at + length
 	}
 	return spans
+}
+
+// nextIndex rend la position absolue d'un index relatif à text[cursor:], ou -1.
+func nextIndex(cursor, relative int) int {
+	if relative < 0 {
+		return -1
+	}
+	return cursor + relative
 }
 
 // substituteAt rend la fin du Substitut (préfixe de la table ou aucun, puis corps exact) qui commence text[start:], et

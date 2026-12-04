@@ -238,6 +238,15 @@ func TestExpurgate(t *testing.T) {
 			t.Fatalf("forme longue attendue sans l'option : %q", long)
 		}
 	})
+	t.Run("forme courte collée à une lettre, un chiffre ou un _ : forme longue (le numéro ne change pas à la relecture)", func(t *testing.T) {
+		content := []byte("a0123456789b 0123456789 x0123456789")
+		findings := []detect.Finding{{RuleID: "a", ByteStart: 1, ByteEnd: 11}, {RuleID: "b", ByteStart: 13, ByteEnd: 23}, {RuleID: "c", ByteStart: 25, ByteEnd: 35}}
+		text, _, _, err := expurgate(content, findings, nil, nil, nil, startOrdinals(1), detect.SubstituteFrench, true)
+		short := "XSOM_" + "MASQUE_2"
+		if err != nil || string(text) != "a"+subFR("", 1, "secret")+"b "+short+" x"+subFR("", 3, "secret") {
+			t.Fatalf("%q %v", text, err)
+		}
+	})
 }
 
 func TestExpurgateRefusals(t *testing.T) {

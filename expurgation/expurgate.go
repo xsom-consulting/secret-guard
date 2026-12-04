@@ -260,7 +260,13 @@ func expurgate(content []byte, findings, widened []detect.Finding, rules *detect
 		if !ok {
 			return nil, nil, nil, ErrOrdinal
 		}
-		replacement, err := write(content[rep.ByteStart:rep.ByteEnd], rep.RuleID, number, language)
+		writer := write
+		if short && gluedToWord(content, rep.ByteStart, rep.ByteEnd) {
+			// Forme courte collée à une lettre, un chiffre ou un _ : elle changerait de numéro ou de préfixe à la
+			// relecture (aucun crochet ne la ferme) ; forme longue.
+			writer = substituteText
+		}
+		replacement, err := writer(content[rep.ByteStart:rep.ByteEnd], rep.RuleID, number, language)
 		switch {
 		case errors.Is(err, detect.ErrSubstituteOrdinal):
 			return nil, nil, nil, ErrOrdinal
@@ -320,6 +326,14 @@ var substituteText = detect.SubstituteText
 
 // substituteShortText est l'écrivain de la forme courte (detect.SubstituteShortText).
 var substituteShortText = detect.SubstituteShortText
+
+// gluedToWord dit si l'étendue [start, end) de content touche une lettre ASCII, un chiffre ou un _ à gauche ou à droite.
+func gluedToWord(content []byte, start, end int) bool {
+	word := func(c byte) bool {
+		return 'A' <= c && c <= 'Z' || 'a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '_'
+	}
+	return start > 0 && word(content[start-1]) || end < len(content) && word(content[end])
+}
 
 // incomplete est le résultat d'une analyse incomplète : aucun constat (Complete faux).
 func incomplete(failure detect.Failure) detect.Result { return detect.Result{Failure: failure} }

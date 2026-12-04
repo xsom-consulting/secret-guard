@@ -3,12 +3,14 @@
 package detect
 
 import (
+	"bytes"
 	"errors"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xsom-consulting/secret-guard/pack"
 )
@@ -515,4 +517,19 @@ func TestShortSubstitute(t *testing.T) {
 			t.Errorf("%+v, attendu %+v", spans, want)
 		}
 	})
+}
+
+func TestFindSubstitutesLinear(t *testing.T) {
+	// 1 Mio de crochets seuls, puis de débuts de forme courte seuls : chaque motif n'est cherché qu'une fois par
+	// occurrence (avant correction : plus de 10 s, l'autre motif étant recherché jusqu'à la fin à chaque tour).
+	for _, unit := range []string{"[", "XSOM_" + "MAS"} {
+		text := bytes.Repeat([]byte(unit), (1<<20)/len(unit))
+		started := time.Now()
+		if spans := FindSubstitutes(text); len(spans) != 0 {
+			t.Fatalf("%q : %d Substituts", unit, len(spans))
+		}
+		if elapsed := time.Since(started); elapsed > 2*time.Second {
+			t.Fatalf("%q : FindSubstitutes en %s sur 1 Mio", unit, elapsed)
+		}
+	}
 }
