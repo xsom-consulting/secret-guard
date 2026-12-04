@@ -9,6 +9,7 @@
 //
 //	go run ./tools/bruit [-report <fichier>] [-write] [-list] [-workers <n>] <nom>=<chemin>…
 //	go run ./tools/bruit -baseline [-limit <n>] [-language] [-report <fichier>] <nom>[@<commit>]=<chemin>…
+//	go run ./tools/bruit ecart …   # corpus tenu à l'écart (ecart.go)
 //
 // Sans -baseline, chaque dépôt nommé est relu au commit, avec la limite et l'option de langage que le rapport a
 // retenus, puis comparé à sa mesure du rapport : une hausse du nombre de constats, des constats d'une règle ou des
@@ -147,6 +148,9 @@ type target struct {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "ecart" {
+		return runEcart(args[1:], stdout, stderr)
+	}
 	flags := flag.NewFlagSet("bruit", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	reportPath := flags.String("report", defaultPath, "rapport commité")

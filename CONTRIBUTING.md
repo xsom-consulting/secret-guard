@@ -66,7 +66,9 @@ La version v0.9.0 a été étiquetée avec `wasm/package.json` et `expurgation/g
    construction du module WebAssembly et ses essais sous Node, et le banc de bruit :
    `go run ./tools/bruit <nom>=<chemin>…` sur les dépôts de `tools/bruit/rapport.json` ne doit signaler aucune hausse
    (une hausse voulue se pose avec `-baseline` et s'explique dans le message du commit ; les chiffres publiés sont
-   dans [docs/bench.md](docs/bench.md)).
+   dans [docs/bench.md](docs/bench.md)). Puis le corpus tenu à l'écart : `go run ./tools/bruit ecart <nom>=<chemin>…`
+   sur les dépôts de `tools/bruit/ecart.json` doit sortir en 0. Ce corpus ne se regarde pas : un écart se corrige sur
+   les corpus de réglage, jamais en ouvrant ses fichiers.
 3. **Fusion** dans `main`.
 4. **Étiquettes** `vX.Y.Z`, puis `expurgation/vX.Y.Z`, sur le même commit de fusion.
 5. **Poussée** des deux étiquettes, par un mainteneur.
@@ -97,5 +99,7 @@ reviewed by the team in `.github/CODEOWNERS`.
 - Run the "Verify" commands of the README in both modules before opening the pull request.
 - **Release checklist** (maintainers): the release commit updates `wasm/package.json`, `expurgation/go.mod` and the
   rule counts of `README.md` and `docs/rule-pack.md`; `go run ./tools/versioncheck vX.Y.Z` must exit 0 before the tag;
-  `go run ./tools/bruit <name>=<path>…` must report no rise against `tools/bruit/rapport.json`; then merge, tag
+  `go run ./tools/bruit <name>=<path>…` must report no rise against `tools/bruit/rapport.json`, and
+  `go run ./tools/bruit ecart <name>=<path>…` must exit 0 against the held-out corpus of `tools/bruit/ecart.json` (never
+  open its files: fix a rise on the tuning corpora); then merge, tag
   `vX.Y.Z` and `expurgation/vX.Y.Z` on the same commit, push both tags, approve the `npm` environment.

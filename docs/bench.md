@@ -178,6 +178,34 @@ go run ./tools/bruit -write …      # enregistre une baisse
 go run ./tools/bruit -list …       # position de chaque constat (fichier, ligne, règle, forme), sans la valeur
 ```
 
+## Corpus tenu à l'écart : `tools/bruit ecart` (Story 40.0 de xSOM Fleet)
+
+Les dépôts du banc de bruit ont servi à régler le moteur : leurs chiffres disent « pas de recul », pas « ce que fait le
+moteur sur du code qu'il n'a jamais vu ». Le mode `ecart` mesure quatre autres dépôts publics, qu'aucun réglage n'a
+lus : `gravitee-api-management`, `kong`, `giskard-oss` et `skill-scanner`, avec au plus 2 500 fichiers par dépôt.
+
+- **Faux positifs** : constats sur les fichiers tels quels, par famille de règle du Pack, et fichiers signalés. Aucune
+  hausse n'est admise.
+- **Secrets synthétiques** : dans chaque fichier, une ligne porte un secret d'une forme publique (jeton de
+  fournisseur, IBAN à clé valide, clé privée PEM, URL à identifiants, affectation, valeur à forte entropie), tiré au
+  hasard à chaque passe. Un secret est retrouvé si un constat recouvre sa valeur. La part retrouvée d'une famille, sur
+  tous les dépôts mesurés ensemble, ne peut pas baisser de plus de 2 points.
+- **Ce corpus ne se regarde pas** : la commande n'écrit ni chemin, ni ligne, ni position, ni valeur, et refuse `-list`.
+  Un plafond dépassé se corrige sur les corpus de réglage. Si l'on a dû ouvrir un dépôt pour comprendre, on le remplace.
+  Un dépôt du banc de bruit, par son nom ou par son commit, est refusé.
+
+Première mesure, v0.13.2 (estimation du 4 décembre 2026) : 239 fichiers signalés sur 4 219 (5,7 %), dont 103 sur 728
+dans `skill-scanner`, un analyseur de sécurité dont les exemples portent des valeurs à forme de secret. Secrets
+retrouvés : 100 % dans quatre familles, 98,6 % pour la forte entropie (414 sur 420). Les formes synthétiques sont
+canoniques : ce taux protège contre un recul, il ne dit pas ce que le moteur trouverait sur une forme inconnue.
+
+```sh
+V=<dossier des copies>
+go run ./tools/bruit ecart gravitee=$V/gravitee-api-management kong=$V/kong giskard=$V/giskard-oss skill-scanner=$V/skill-scanner
+go run ./tools/bruit ecart -write …      # enregistre une baisse des faux positifs
+go run ./tools/bruit ecart -baseline …   # nouvelle base (nouveau dépôt, nouveau commit), à justifier dans le commit
+```
+
 ## v0.10.0 : consignes adressées à l'agent (paquet `injection`)
 
 Mesures du 15 novembre 2026. Ce sont des relevés, pas des promesses : un taux mesuré sur des textes publics ne dit pas
