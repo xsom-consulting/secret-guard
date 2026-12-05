@@ -4,12 +4,21 @@ package detect
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
 
-func TestIsEntropyName(t *testing.T) {
+// hashHex : empreinte hexadécimale de 32 chiffres, calculée à l'exécution (forme d'une clé hexadécimale réelle, et non
+// une suite ordonnée « 0123…cdef », que le score lit comme des mots).
+var hashHex = func() string {
+	sum := sha256.Sum256([]byte("secret-guard"))
+	return hex.EncodeToString(sum[:16])
+}()
+
+func TestIsWordName(t *testing.T) {
 	for value, want := range map[string]bool{
 		"SubscriptionOverviewLinesElemVerificationsElem":          true,
 		"AdminLogPageEntriesElem_ActorKindUser":                   true,
@@ -19,81 +28,28 @@ func TestIsEntropyName(t *testing.T) {
 		"USERPROFILE/Downloads/Install-VSCode-1":                  false, // sigle dans un mot : cas de l'origine
 		"deadbeef-0123456789abcdef01234567":                       false, // hexadécimal coupé : aucun mot de nom
 		"0123456789abcdef0123456789abcdef01":                      false, // hexadécimal seul
-		"secrets/0123456789abcdef0123456789abcdef":                false, // hexadécimal de 32 : trop long
+		"secrets/" + hashHex:                                      false, // hexadécimal de 32 : trop long
 		"cp-out/Zq8Lr2Vx9Mn4Kp7Tw3Yb6Hc1Jd5":                      false,
 		"aGVsbG8gd29ybGQgaGVsbG8gd29ybGQ":                         false,
 		"PolyForm+Small":                                          false,
-		// Identifiants générés longs (isGeneratedIdentifier), seuls ou dans un nom à soulignés.
+		// Identifiants générés longs, seuls ou dans un nom à soulignés.
 		"JobFamilySubscriptionTemplateSetRequestItemsElemAiServiceMistralLeChat": true,
 		"TestFR16LoopbackListenerIsExclusive":                                    true,
 		"UsageBatchRecordsElemSizeBucketA2K":                                     true,
 		"enumValues_SubscriptionFlowListFlowsElemOfferId":                        true,
+		// Noms hors des formes des anciennes règles (Story 40.4) : sigle mêlé, mot long à chiffre, minuscules seules.
+		"GetHTTPSClientIDForURLWithTimeout":        true,
+		"docs/implementation2/brainstorming-notes": true,
+		"subscriptionoverviewlineselem":            true,
+		"countermeasure25-workshop-supercharging-ghidra-build-your-own-private-local-llm-re-stack-with-ghidramcp-ollama-and-openwebui": true, // mots accolés
+		"toolu_0123456789abcdef":          false, // préfixe et alphabet : fausse clé, reste un candidat
+		"VSCodeExtensionHostProcess":      true,  // sigle mêlé hors d'un chemin relatif
+		"cd/VSCodeExtensionHost/frontend": false, // dans un chemin relatif : parité avec Secret Guard
+		"qzkfjwmxvbtlrpsdhgqwnyxzkv":      false, // minuscules tirées au hasard
+		"SubscriptionOverviewLinesElemCurrencyEUR_" + strings.Repeat("x7Kq9ZmLp4W8nR3t", 3)[:40]: false, // jeton porté
 	} {
-		if got := isEntropyName([]byte(value)); got != want {
-			t.Errorf("isEntropyName(%q) = %v, attendu %v", value, got, want)
-		}
-	}
-}
-
-func TestGeneratedWords(t *testing.T) {
-	for _, c := range []struct {
-		word                        string
-		regular, irregular, letters int
-		ok                          bool
-	}{
-		{"SubscriptionOverviewLinesElem", 4, 0, 29, true},
-		{"jobFamilyAiService", 3, 1, 16, true},       // « job » en tête, bosse courte « Ai »
-		{"idTokenClaims", 2, 1, 11, true},            // deux minuscules en tête : morceau irrégulier
-		{"TestFR16Loopback", 2, 1, 12, true},         // sigle et ses chiffres : un seul morceau
-		{"ElemAlgEd25519", 2, 1, 7, true},            // bosse courte et ses chiffres
-		{"ElemSha256Sum", 3, 1, 10, true},            // chiffres après un mot régulier : un morceau
-		{"SizeBucketA2K", 2, 1, 10, true},            // « A2K » : majuscule finale du même morceau
-		{"ClaudeMax20X", 2, 1, 9, true},              // « 20X » après un mot régulier
-		{"CurrencyEUR", 1, 1, 8, true},               // sigle final
-		{"HTTPSClientID", 1, 2, 6, true},             // sigle, mot, sigle
-		{"PlanBService", 2, 1, 11, true},             // majuscule seule devant un mot
-		{"xToken", 0, 0, 0, false},                   // minuscule isolée en tête
-		{"9Lives", 0, 0, 0, false},                   // chiffre en tête
-		{"ABCDEFGElem", 0, 0, 0, false},              // sigle de plus de 5 majuscules
-		{"Elem123456Sum", 0, 0, 0, false},            // plus de 5 chiffres
-		{"Sha2X56Sum", 2, 2, 6, true},                // « Sha », « 2 », « X56 », « Sum »
-		{"Elem-Sum", 0, 0, 0, false},                 // caractère hors lettres et chiffres
-		{"", 0, 0, 0, false},                         // vide
-		{"aB3xK9LmQ2pR7sT1", 0, 0, 0, false},         // jeton : minuscule isolée en tête
-		{"Ab3xK9LmQ2pR7sT1", 0, 0, 0, false},         // jeton : minuscule où une majuscule est attendue
-		{"Usage2Batch3Records4Elem", 4, 3, 21, true}, // chiffres après chaque mot : autant de morceaux
-	} {
-		regular, irregular, letters, ok := generatedWords([]byte(c.word))
-		if ok != c.ok || ok && (regular != c.regular || irregular != c.irregular || letters != c.letters) {
-			t.Errorf("generatedWords(%q) = %d, %d, %d, %v ; attendu %d, %d, %d, %v", c.word, regular, irregular, letters, ok,
-				c.regular, c.irregular, c.letters, c.ok)
-		}
-	}
-}
-
-func TestIsGeneratedIdentifier(t *testing.T) {
-	for word, want := range map[string]bool{
-		// Les trois identifiants relevés sur un Poste réel (15 novembre 2026).
-		"JobFamilySubscriptionTemplateSetRequestItemsElemAiServiceMistralLeChat": true, // 11 mots, 2 morceaux
-		"TestFR16LoopbackListenerIsExclusive":                                    true, // 4 mots de 7 lettres, 2 morceaux
-		"UsageBatchRecordsElemSizeBucketA2K":                                     true, // 6 mots de 5 lettres, 1 morceau
-		// Noms de types générés : sigle final, chiffres, bosses courtes.
-		"SubscriptionOverviewTotalsElemCurrencyEUR":     true,
-		"InstallProfileTrustPolicyKeysElemAlgEd25519":   true,
-		"SubscriptionFlowCreateRequestOfferIdChatgptGo": true,
-		"AdminLogPageEntriesElemObjectTypeAiUseCase":    true, // 9 mots de 4 lettres en moyenne, 1 morceau
-		"IpcFrameUsageBatchRecordsElemSizeBucketA256K":  true, // 8 mots, 1 morceau
-		// Trop peu de mots réguliers, ou trop de morceaux irréguliers pour leur longueur.
-		"TestFR13HookIPCNearDeadline": false, // 4 mots de 5 lettres, 2 morceaux
-		"GetHTTPSClientIDForURL":      false, // 3 mots
-		"AbcDefGhiJkl":                false, // 4 mots de 3 lettres
-		"AbcDefGhiJklMnoPqrStu":       false, // 7 mots de 3 lettres
-		"AbcdeFghijKlmnoPqrstX9Y8Z7":  false, // 4 mots de 5 lettres, 3 morceaux
-		// Sans morceau irrégulier, le mot est déjà un mot de nom (nameTokenLetters) ; il a aussi cette forme.
-		"SubscriptionOverviewLinesElemVerificationsElem": true,
-	} {
-		if got := isGeneratedIdentifier([]byte(word)); got != want {
-			t.Errorf("isGeneratedIdentifier(%q) = %v, attendu %v", word, got, want)
+		if got := isWordName([]byte(value)); got != want {
+			t.Errorf("isWordName(%q) = %v, attendu %v", value, got, want)
 		}
 	}
 }
@@ -101,14 +57,14 @@ func TestIsGeneratedIdentifier(t *testing.T) {
 // TestEntropyNameRarelyMatchesTokens : une suite aléatoire (jeton alphanumérique, base64, base64url) n'a presque
 // jamais la forme d'un nom ; un tel jeton garde son constat d'entropie.
 func TestEntropyNameRarelyMatchesTokens(t *testing.T) {
-	// 500 000 tirages de trois suites par longueur : assez pour que la borne ne dépende pas du tirage (le taux mesuré
-	// sur 10 millions de jetons alphanumériques est de 1,4 pour 10 000 à 20 caractères, 3 pour un million à 32, et
-	// aucun à 48 : entropynames.go).
+	// 500 000 tirages de trois suites par longueur : assez pour que la borne ne dépende pas du tirage (taux mesuré le
+	// 4 décembre 2026 sur un million de suites par alphabet : aucune à 20 caractères et au-delà, wordscore.go ; les
+	// règles de forme d'avant en laissaient passer 1,4 pour 10 000 à 20 caractères).
 	const samples = 500_000
 	for _, n := range []int{20, 32, 48} {
 		matched := 0
 		for i := 0; i < samples; i++ {
-			if isEntropyName([]byte(randomToken(t, n))) {
+			if isWordName([]byte(randomToken(t, n))) {
 				matched++
 			}
 			raw := make([]byte, n*3/4)
@@ -116,46 +72,91 @@ func TestEntropyNameRarelyMatchesTokens(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawURLEncoding} {
-				if isEntropyName([]byte(encoding.EncodeToString(raw))) {
+				if isWordName([]byte(encoding.EncodeToString(raw))) {
 					matched++
 				}
 			}
 		}
 		t.Logf("%d caractères : %d suites aléatoires sur %d ont la forme d'un nom", n, matched, 3*samples)
-		// Au plus 1 pour 1 000 à 20 caractères, 1 pour 100 000 à 32, 1 pour 250 000 à 48. Le taux relevé à 48 caractères
-		// est d'environ 1 pour 4 millions (6 suites sur 17 essais, décembre 2026) : une borne à 1 pour un million, soit
-		// une seule suite admise, faisait échouer un essai sur vingt au gré du tirage.
-		if limit := map[int]int{20: 3 * samples / 1000, 32: 3 * samples / 100_000, 48: 3 * samples / 250_000}[n]; matched > limit {
+		// Au plus 1 pour 100 000 à 20 caractères, 1 pour un million à 32 et à 48 (bornes d'avant la Story 40.4 : 1 pour
+		// 1 000, 1 pour 100 000, 1 pour 250 000).
+		if limit := map[int]int{20: 3 * samples / 100_000, 32: 3 * samples / 1_000_000, 48: 3 * samples / 1_000_000}[n]; matched > limit {
 			t.Fatalf("%d caractères : %d suites aléatoires sur %d ont la forme d'un nom", n, matched, 3*samples)
 		}
 	}
 }
 
 // TestEntropyNameRarelyMatchesLetters : une suite aléatoire de lettres seules en casse mêlée (un jeton sans aucun
-// chiffre) a plus souvent la forme d'un nom qu'un jeton alphanumérique, surtout depuis isGeneratedIdentifier. La
-// perte est bornée : 2 pour 1 000 à 24 caractères, 1 pour 1 000 à 32, 40 et 48 (taux mesurés sur 5 millions de
-// suites : 1,1 pour 1 000 à 24 caractères, 3 pour 10 000 à 32 et à 40, 1,4 pour 10 000 à 48 : entropynames.go).
+// chiffre) n'a presque jamais la forme d'un nom : au plus 1 pour 100 000 par longueur (aucune sur un million à 24 et
+// à 32 caractères, mesure du 4 décembre 2026). Les règles de forme d'avant la Story 40.4 en laissaient passer 1,1 pour
+// 1 000 à 24 caractères et 3 pour 10 000 à 32 et à 40 (bornes : 2 pour 1 000, puis 1 pour 1 000).
 func TestEntropyNameRarelyMatchesLetters(t *testing.T) {
 	const samples = 200_000
 	for _, n := range []int{24, 32, 40, 48} {
 		matched := 0
 		for i := 0; i < samples; i++ {
-			if isEntropyName([]byte(uniformLetters(t, n))) {
+			if isWordName([]byte(uniformLetters(t, n))) {
 				matched++
 			}
 		}
 		t.Logf("%d lettres : %d suites aléatoires sur %d ont la forme d'un nom", n, matched, samples)
-		limit := samples / 1000
-		if n == 24 {
-			limit = 2 * samples / 1000
-		}
-		if matched > limit {
+		if limit := samples / 100_000; matched > limit {
 			t.Fatalf("%d lettres : %d suites aléatoires sur %d ont la forme d'un nom, %d au plus", n, matched, samples, limit)
 		}
-		// La borne mesure bien quelque chose : la forme n'est pas inatteignable pour une suite de lettres.
-		if n <= 40 && matched == 0 {
-			t.Fatalf("%d lettres : aucune suite sur %d n'a la forme d'un nom, mesure à revoir", n, samples)
+	}
+}
+
+// TestWordNameAdmitsDrawnNames : contrôle de l'autre côté des bornes de rareté. Un identifiant de code tiré de mots
+// réels (casse de chameau, soulignés, tirets ou chemin) a la forme d'un nom dès qu'il atteint le seuil d'entropie de
+// hasStrongEntropy (4,3 bits : en dessous, le moteur ne le juge pas) ; sinon une borne de rareté tiendrait pour un
+// score qui refuse tout.
+func TestWordNameAdmitsDrawnNames(t *testing.T) {
+	words := strings.Fields("subscription overview lines elem verification admin page entries actor kind user license " +
+		"policy small business worktree agent fleet step frontend public signal media brainstorming documents " +
+		"companies projects extensions resources native binary output guard spec purge capture internal domain hook " +
+		"service family template request items listener usage batch records bucket currency install profile trust")
+	const draws = 100_000
+	raw := make([]byte, 3*8)
+	refused, judged := 0, 0
+	for range draws {
+		if _, err := rand.Read(raw); err != nil {
+			t.Fatal(err)
 		}
+		count := 4 + int(raw[0])%5
+		var b strings.Builder
+		for i := range count {
+			word := words[int(raw[1+i])%len(words)]
+			switch raw[0] >> 6 {
+			case 0: // casse de chameau
+				word = strings.ToUpper(word[:1]) + word[1:]
+			case 1:
+				if i > 0 {
+					b.WriteByte('_')
+				}
+			case 2:
+				if i > 0 {
+					b.WriteByte('-')
+				}
+			default:
+				if i > 0 {
+					b.WriteByte('/')
+				}
+				word = strings.ToUpper(word[:1]) + word[1:]
+			}
+			b.WriteString(word)
+		}
+		if shannonBits(b.String()) < 4.3 {
+			continue
+		}
+		judged++
+		if !isWordName([]byte(b.String())) {
+			refused++
+			t.Logf("refusé : %s", b.String())
+		}
+	}
+	t.Logf("%d noms jugés sur %d tirages", judged, draws)
+	if refused > 0 || judged < draws/100 {
+		t.Fatalf("%d noms tirés de mots réels sur %d refusés (%d tirages)", refused, judged, draws)
 	}
 }
 
@@ -191,12 +192,43 @@ func TestEntropyKeepsTokensBesideNames(t *testing.T) {
 			"hexadécimal de 40 dans un chemin":           "secrets/" + hex + "/" + token,
 			"jeton après un identifiant généré":          "SubscriptionOverviewLinesElemCurrencyEUR_" + token,
 			"jeton devant un identifiant généré":         token + "_TestFR16LoopbackListenerIsExclusive",
+			"clé hexadécimale de 32 après un identifiant généré": strongBeside(t, "",
+				"SubscriptionOverviewLinesElemVerificationsElem_", "0123456789abcdef", 32),
+			"clé hexadécimale de 40 après un nom": strongBeside(t, "", "BillingWebhookConfigurationItem_", "0123456789abcdef", 40),
+			"jeton de minuscules et chiffres dans un chemin d'URL": strongBeside(t, "https://exemple.",
+				"fr/Users/My-Docs_2/", "abcdefghijklmnopqrstuvwxyz0123456789", 20),
 		} {
 			if n := entropyFindings(t, rules, content); n == 0 {
 				t.Fatalf("%s : jeton non détecté", name)
 			}
 		}
 	}
+}
+
+// randomFrom rend une suite de n caractères tirés au hasard dans alphabet.
+func randomFrom(t *testing.T, alphabet string, n int) string {
+	t.Helper()
+	raw := make([]byte, n)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	for i, b := range raw {
+		raw[i] = alphabet[int(b)%len(alphabet)]
+	}
+	return string(raw)
+}
+
+// strongBeside rend lead + prefix + n caractères tirés dans alphabet, au premier tirage où prefix suivi du tirage (le
+// candidat d'entropie) atteint le seuil de Shannon de l'entropie : l'essai porte sur le score de mot, pas sur ce seuil.
+func strongBeside(t *testing.T, lead, prefix, alphabet string, n int) string {
+	t.Helper()
+	for range 1000 {
+		if candidate := prefix + randomFrom(t, alphabet, n); shannonBits(candidate) >= drawnEntropyMin {
+			return lead + candidate
+		}
+	}
+	t.Fatal("aucun tirage d'entropie suffisante en 1 000 essais")
+	return ""
 }
 
 func TestIsProviderObjectID(t *testing.T) {

@@ -5,14 +5,14 @@
     {
       "name": "ggshield",
       "commit": "gf3377d94aebc61062b76387fac37e4b1951ca558",
-      "date": "2026-11-23",
+      "date": "2026-12-04",
       "packVersion": 1,
       "rules": 426,
       "language": false,
       "limit": 0,
       "files": 568,
       "incomplete": 0,
-      "findings": 504,
+      "findings": 501,
       "byRule": [
         {
           "name": "aws_arn",
@@ -48,7 +48,7 @@
         },
         {
           "name": "high_entropy",
-          "count": 183
+          "count": 180
         },
         {
           "name": "private_key_pem",
@@ -124,7 +124,7 @@
       "entropyShapes": [
         {
           "name": "autre suite alphanumérique",
-          "count": 16
+          "count": 15
         },
         {
           "name": "base64 à signes (+, =)",
@@ -144,21 +144,21 @@
         },
         {
           "name": "nom à soulignés",
-          "count": 13
+          "count": 11
         }
       ]
     },
     {
       "name": "gitleaks",
       "commit": "g5f6ec56cfa6f8c67648d863582c7ae2f206d5c1c",
-      "date": "2026-11-23",
+      "date": "2026-12-04",
       "packVersion": 1,
       "rules": 426,
       "language": false,
       "limit": 0,
       "files": 225,
       "incomplete": 2,
-      "findings": 543,
+      "findings": 537,
       "byRule": [
         {
           "name": "anthropic_key",
@@ -290,7 +290,7 @@
         },
         {
           "name": "high_entropy",
-          "count": 105
+          "count": 99
         },
         {
           "name": "huggingface_organization_token",
@@ -470,7 +470,7 @@
       "entropyShapes": [
         {
           "name": "autre suite alphanumérique",
-          "count": 15
+          "count": 13
         },
         {
           "name": "base64 à signes (+, =)",
@@ -482,7 +482,7 @@
         },
         {
           "name": "chemin d'URL",
-          "count": 8
+          "count": 4
         },
         {
           "name": "hexadécimal",
@@ -505,14 +505,14 @@
     {
       "name": "litellm",
       "commit": "g09ce4f50ed1298882747c6e279ea6760f1527384",
-      "date": "2026-11-23",
+      "date": "2026-12-04",
       "packVersion": 1,
       "rules": 426,
       "language": false,
       "limit": 2500,
       "files": 2500,
       "incomplete": 15,
-      "findings": 5995,
+      "findings": 5981,
       "byRule": [
         {
           "name": "anthropic_key",
@@ -572,7 +572,7 @@
         },
         {
           "name": "high_entropy",
-          "count": 489
+          "count": 475
         },
         {
           "name": "iban",
@@ -684,7 +684,7 @@
       "entropyShapes": [
         {
           "name": "autre suite alphanumérique",
-          "count": 22
+          "count": 12
         },
         {
           "name": "base64 à signes (+, =)",
@@ -696,7 +696,7 @@
         },
         {
           "name": "chemin d'URL",
-          "count": 5
+          "count": 2
         },
         {
           "name": "hexadécimal",
@@ -704,11 +704,11 @@
         },
         {
           "name": "identifiant en casse de chameau",
-          "count": 18
+          "count": 16
         },
         {
           "name": "nom à soulignés",
-          "count": 94
+          "count": 95
         },
         {
           "name": "nom à tirets",
@@ -719,14 +719,14 @@
     {
       "name": "promptfoo",
       "commit": "g5fac53eefdd26141a45c52ab77f533a7d30884e3",
-      "date": "2026-11-23",
+      "date": "2026-12-04",
       "packVersion": 1,
       "rules": 426,
       "language": false,
       "limit": 2500,
       "files": 2500,
       "incomplete": 3,
-      "findings": 3642,
+      "findings": 3630,
       "byRule": [
         {
           "name": "aws_arn",
@@ -774,7 +774,7 @@
         },
         {
           "name": "high_entropy",
-          "count": 619
+          "count": 607
         },
         {
           "name": "iban",
@@ -890,7 +890,7 @@
       "entropyShapes": [
         {
           "name": "autre suite alphanumérique",
-          "count": 6
+          "count": 1
         },
         {
           "name": "base64 à signes (+, =)",
@@ -898,11 +898,11 @@
         },
         {
           "name": "chemin",
-          "count": 6
+          "count": 5
         },
         {
           "name": "chemin d'URL",
-          "count": 17
+          "count": 13
         },
         {
           "name": "hexadécimal",
@@ -918,21 +918,21 @@
         },
         {
           "name": "nom à tirets",
-          "count": 4
+          "count": 2
         }
       ]
     },
     {
       "name": "xsom-fleet",
       "commit": "g77fded7769e73317248e575bc69410a678c57092",
-      "date": "2026-11-23",
+      "date": "2026-12-04",
       "packVersion": 1,
       "rules": 426,
       "language": false,
       "limit": 0,
       "files": 4614,
       "incomplete": 1,
-      "findings": 908,
+      "findings": 766,
       "byRule": [
         {
           "name": "anthropic_key",
@@ -987,16 +987,12 @@
           "count": 46
         },
         {
-          "name": "fr_siret",
-          "count": 102
-        },
-        {
           "name": "github_token",
           "count": 5
         },
         {
           "name": "high_entropy",
-          "count": 371
+          "count": 331
         },
         {
           "name": "iban",
@@ -1076,7 +1072,7 @@
       "entropyShapes": [
         {
           "name": "autre suite alphanumérique",
-          "count": 9
+          "count": 1
         },
         {
           "name": "base64 à signes (+, =)",
@@ -1084,11 +1080,11 @@
         },
         {
           "name": "chemin",
-          "count": 5
+          "count": 3
         },
         {
           "name": "chemin d'URL",
-          "count": 14
+          "count": 12
         },
         {
           "name": "hexadécimal",
@@ -1096,11 +1092,11 @@
         },
         {
           "name": "identifiant en casse de chameau",
-          "count": 37
+          "count": 12
         },
         {
           "name": "nom à soulignés",
-          "count": 14
+          "count": 11
         },
         {
           "name": "nom à tirets",

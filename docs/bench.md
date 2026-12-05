@@ -178,6 +178,48 @@ go run ./tools/bruit -write …      # enregistre une baisse
 go run ./tools/bruit -list …       # position de chaque constat (fichier, ligne, règle, forme), sans la valeur
 ```
 
+### Score de mot (v0.15.0, Story 40.4 de xSOM Fleet)
+
+Le score de mot remplace les règles de forme des noms (détail dans `UPSTREAM.md`, section « Score de mot »). Mesure du
+4 décembre 2026 : moteur v0.14.0 (`09b31d2`) puis v0.15.0, mêmes commits et mêmes fichiers.
+
+| Dépôt | Constats, v0.14.0 | Constats, v0.15.0 | Entropie, v0.14.0 | Entropie, v0.15.0 |
+|---|---:|---:|---:|---:|
+| xSOM Fleet | 805 | 766 | 370 | 331 |
+| LiteLLM | 5 995 | 5 981 | 489 | 475 |
+| Promptfoo | 3 642 | 3 630 | 619 | 607 |
+| ggshield | 504 | 501 | 183 | 180 |
+| Gitleaks | 543 | 537 | 105 | 99 |
+
+Le rapport commité portait 908 constats pour xSOM Fleet : 102 constats `fr_siret` y restaient d'avant la v0.12.0, où le
+SIRET est devenu une règle « à activer » sans que le rapport soit réécrit, et un constat d'entropie de forme
+« chemin » (371 au rapport, 370 en v0.14.0), écarté par une version postérieure au rapport du 23 novembre (sans doute
+la v0.13.2, noms en casse mêlée dans un chemin relatif). Aucune autre règle ne change.
+
+Constats d'entropie par forme, ce qui change (v0.14.0 → v0.15.0) :
+
+| Forme de la valeur | xSOM Fleet | LiteLLM | Promptfoo | ggshield | Gitleaks |
+|---|---|---|---|---|---|
+| identifiant en casse de chameau | 37 → 12 | 18 → 16 | | | |
+| autre suite alphanumérique | 9 → 1 | 22 → 12 | 6 → 1 | 16 → 15 | 15 → 13 |
+| chemin d'URL | 14 → 12 | 5 → 2 | 17 → 13 | | 8 → 4 |
+| nom à soulignés | 14 → 11 | 94 → 95 | | 13 → 11 | |
+| chemin | 4 → 3 | | 6 → 5 | | |
+| nom à tirets | | | 4 → 2 | | |
+
+La seule hausse par forme (LiteLLM, « nom à soulignés », +1 net) vient de quatre constats d'une fausse clé faite d'un
+préfixe et d'un alphabet (`toolu_0123456789abcdef`), gardée comme candidat à dessein (`UPSTREAM.md`).
+
+Rareté (`TestEntropyNameRarelyMatches*`, 4 décembre 2026) : sur 1,5 million de suites aléatoires par longueur
+(alphanumérique, base64, base64url), aucune n'a la forme d'un nom à 20, 32 et 48 caractères (1,4 sur 10 000 à 20
+caractères avec les règles remplacées) ; sur 200 000 suites de lettres en casse mêlée par longueur, aucune (3 sur
+10 000 à 32 caractères avant). Une suite de minuscules seules n'est plus jamais un nom par sa seule casse.
+
+Corpus tenu à l'écart (v0.15.0) : aucun plafond dépassé ; secrets retrouvés à 100 % dans chaque famille, entropie
+comprise. Le tirage des secrets
+synthétiques change à chaque passe : un générateur d'essai rate environ 0,9 % de ses valeurs base64 (barre oblique
+de tête, entropie de Shannon basse), défaut antérieur à cette version, et une passe peut montrer un écart de ce fait.
+
 ## Corpus tenu à l'écart : `tools/bruit ecart` (Story 40.0 de xSOM Fleet)
 
 Les dépôts du banc de bruit ont servi à régler le moteur : leurs chiffres disent « pas de recul », pas « ce que fait le

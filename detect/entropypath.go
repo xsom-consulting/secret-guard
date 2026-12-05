@@ -14,6 +14,11 @@
 // référence d'un texte (des majuscules puis des chiffres), numéro d'article d'un centre d'aide (des chiffres seuls),
 // identifiant de page à la fin d'un titre en tirets (32 chiffres hexadécimaux). isShortWords les admet (isPublicID) ;
 // un jeton dans le chemin d'une URL, qui mêle majuscules, minuscules et chiffres, reste détecté.
+//
+// Score de mot (Story 40.4) : ces règles de chemin sont gardées, et le score de mot (wordscore.go) s'y ajoute. Sur les
+// chemins, il fait moins bien qu'elles au banc de bruit (UPSTREAM.md) : un segment fait de petits morceaux qui mêlent
+// lettres et chiffres (nom de modèle « llama-v3p1-70b-instruct », identifiant « GHSA-q5qq-mvfm-j35x », UUID d'une
+// route) a pour lui la forme d'un morceau aléatoire. Un chemin est admis si l'une ou l'autre le dit.
 
 package detect
 
@@ -22,9 +27,10 @@ import "bytes"
 // isPathContinuation dit si la suite [start, start+len(value)) de la vue est un chemin : elle contient une barre
 // oblique et n'a que des caractères de chemin, et
 //   - précédée d'un point ou d'une barre oblique (suite d'un chemin coupé par un point), chacun de ses segments de 16
-//     unités ou plus est fait de mots courts (isShortWords) ou écarté de l'entropie ;
+//     unités ou plus est fait de mots courts (isShortWords), a la forme d'un nom (score de mot : wordName, comparé à
+//     l'alphabet du candidat entier, identifiants publics admis) ou est écarté de l'entropie ;
 //   - sinon (chemin relatif, « DEV/site/frontend/public »), chacun de ses mots est un mot de nom de dossier
-//     (isNameWord).
+//     (isNameWord) ; sinon, scanEntropy juge le candidat entier par le score de mot (isWordName).
 //
 // Un jeton dans le chemin d'une URL reste détecté.
 func isPathContinuation(v *view, start int, value []byte) bool {
@@ -46,11 +52,19 @@ func isPathContinuation(v *view, start int, value []byte) bool {
 		return true
 	}
 	for _, segment := range bytes.Split(value, []byte("/")) {
-		if utf16Units(segment) >= 16 && !entropyExcluded(segment) && !isShortWords(segment) {
+		if utf16Units(segment) >= 16 && !isNamedSegment(segment) {
 			return false
 		}
 	}
 	return true
+}
+
+// isNamedSegment dit si un segment de 16 unités ou plus de la suite d'un chemin est un nom : exclu de l'entropie, fait
+// de mots courts (isShortWords), ou nom pour le score de mot. Le modèle aléatoire du score prend l'alphabet du segment
+// seul : un jeton tiré dans un alphabet plus petit que celui du chemin (minuscules et chiffres dans un chemin à
+// majuscules et tirets) n'en reçoit aucune avance, et la borne du score vaut pour chaque segment.
+func isNamedSegment(segment []byte) bool {
+	return entropyExcluded(segment) || isShortWords(segment) || wordName(segment, true)
 }
 
 // isNameWord dit si word est un mot de nom de dossier : 12 caractères au plus, en minuscules (« frontend »), avec une
@@ -222,37 +236,4 @@ func isMixedToken(word []byte) bool {
 		}
 	}
 	return upper && lower && digit
-}
-
-// slugMinSegments : nombre de tirets au moins d'un nom en tirets écarté (4 segments).
-const slugMinSegments = 4
-
-// isWordSlug dit si value est un nom en tirets fait de mots : au moins quatre segments séparés par un seul tiret (un
-// tiret en tête admis), chaque segment de 2 à 24 caractères alphanumériques, et au moins la moitié des segments faits
-// de lettres seules. Une valeur aléatoire en base64url n'a presque jamais cette forme.
-func isWordSlug(value []byte) bool {
-	body := bytes.TrimPrefix(value, []byte("-"))
-	segments := bytes.Split(body, []byte("-"))
-	if len(segments) < slugMinSegments {
-		return false
-	}
-	letters := 0
-	for _, segment := range segments {
-		if len(segment) < 2 || len(segment) > 24 {
-			return false
-		}
-		alpha := true
-		for _, c := range segment {
-			if !isASCIIAlphanumeric(c) {
-				return false
-			}
-			if c >= '0' && c <= '9' {
-				alpha = false
-			}
-		}
-		if alpha {
-			letters++
-		}
-	}
-	return 2*letters >= len(segments)
 }

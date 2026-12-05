@@ -151,6 +151,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "ecart" {
 		return runEcart(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "motscore" {
+		return runMotscore(args[1:], stdout, stderr)
+	}
 	flags := flag.NewFlagSet("bruit", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	reportPath := flags.String("report", defaultPath, "rapport commité")
