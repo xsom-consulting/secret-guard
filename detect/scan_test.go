@@ -455,7 +455,8 @@ func TestFindingNeverCarriesValue(t *testing.T) {
 			// Fingerprint, une Empreinte locale (HMAC sous la clé de l'appelant : TestFingerprint) ; ScanWith, un
 			// résultat d'analyse ; méthodes Usable et Valid, des booléens.
 			// LoadRulesWithOptIn et OptInRuleIDs (v0.9.0) : règles « à activer », des identifiants de règles.
-			"DecisionForLevel", "FindSubstitutes", "Fingerprint", "LoadRules", "LoadRulesWithOptIn", "NewFingerprintKey",
+			// HasSecretShape (v0.16.0) : un booléen.
+			"DecisionForLevel", "FindSubstitutes", "Fingerprint", "HasSecretShape", "LoadRules", "LoadRulesWithOptIn", "NewFingerprintKey",
 			"OptInRuleIDs", "Redact", "RedactAndRescan", "Scan", "ScanWith", "ScanWithFingerprint", "SecretRange", "SubstituteLabels",
 			"SubstitutePrefixes", "SubstituteShortText", "SubstituteText",
 			"méthode Error", "méthode FirstLineSecretEnd", "méthode GoString", "méthode Has", "méthode String",
