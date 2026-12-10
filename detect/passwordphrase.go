@@ -360,8 +360,19 @@ func passwordPhraseShape(value []byte) bool {
 	}
 	if bytes.HasPrefix(value, []byte("${")) || bytes.HasPrefix(value, []byte("$(")) ||
 		bytes.HasPrefix(value, []byte("{{")) || bytes.Contains(value, []byte("://")) ||
-		(len(value) > 2 && value[0] == '%' && value[len(value)-1] == '%') {
+		(len(value) > 2 && value[0] == '%' && value[len(value)-1] == '%') || isFilePath(value) {
 		return false
 	}
 	return !safeLiteral(value) && !isSafeReference(value) && !isShellCommandSubstitution(value)
+}
+
+// isFilePath dit si value est un chemin de fichier plutôt qu'un mot de passe : « ~/ », « ./ » ou « ../ » en tête, ou
+// « / » en tête suivi d'au moins une autre barre (« grep PASSWORD ~/projet/compose.yaml », relevé sur un Poste réel le
+// 2026-12-10). Un mot de passe qui contient des barres sans commencer ainsi (« Kx9/rT2/pq ») reste lu, de même qu'une
+// seule barre en tête (« /Kx9#rT2pq »).
+func isFilePath(value []byte) bool {
+	if bytes.HasPrefix(value, []byte("~/")) || bytes.HasPrefix(value, []byte("./")) || bytes.HasPrefix(value, []byte("../")) {
+		return true
+	}
+	return len(value) > 1 && value[0] == '/' && bytes.IndexByte(value[1:], '/') > 0
 }
