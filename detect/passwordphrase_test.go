@@ -43,6 +43,8 @@ func TestPasswordPhraseFindsAnnouncedValue(t *testing.T) {
 		{"complément élidé", "le mdp d'administration : ", phraseAccents, ""},
 		{"complément anglais is", "the pass" + "word for the admin account is ", phraseSimple, ""},
 		{"complément anglais deux-points", "pass" + "word for prod: ", phraseSimple, ""},
+		{"barres obliques dans le mot de passe", "mon " + mdp + " est ", "Kx9/rT2/pq", ""},
+		{"barre oblique en tête, une seule", "mon " + mdp + " ", "/Kx9#rT2pq", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -100,6 +102,11 @@ func TestPasswordPhraseIgnoresOrdinarySentences(t *testing.T) {
 		"mot de passe de la base de production de test du client : " + phraseSimple, // complément trop long
 		"mot de passe le plus sûr : " + phraseSimple,                                // pas de préposition
 		"mot de passe de la base :\n" + phraseSimple,                                // autre ligne
+		// Chemin de fichier après l'indice (relevé sur le Mac de Julian le 2026-12-10 : « grep PASSWORD <fichier> »).
+		"grep " + strings.ToUpper(word) + " ~/Documents/PRO/02-COMPANIES/xSOM\\ Consulting/DEV/x/compose.yaml",
+		"grep -n " + word + " /etc/Xsom-2/app.conf",
+		"grep " + word + " ./Config-V2/app.yaml",
+		"grep " + word + " ../Config-V2/app.yaml",
 	} {
 		t.Run(input, func(t *testing.T) {
 			result := Scan([]byte(input), rules, Options{})
