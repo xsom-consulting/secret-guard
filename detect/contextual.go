@@ -787,8 +787,8 @@ func isUnquotedSubstitute(text []byte, p *parsedValue) bool {
 	if isSubstituteFragment(text, start, p.valueEnd) {
 		return true
 	}
-	// Substitut complet suivi, sur la ligne, d'une suite sans secret possible (isPlainTail, v0.17.0) : ce qu'écrit
-	// l'expurgation d'une valeur sans guillemets dont seule la valeur est remplacée (« password: x et la suite »).
+	// Substitut complet suivi d'un commentaire de fin de ligne (isPlainTail, v0.17.0) : ce qu'écrit l'expurgation
+	// d'une valeur sans guillemets dont seule la valeur est remplacée (« password = x # commentaire »).
 	stop, ok := substituteAt(text, start)
 	return ok && stop < p.valueEnd && isPlainTail(text[stop:p.valueEnd])
 }
@@ -796,14 +796,14 @@ func isUnquotedSubstitute(text []byte, p *parsedValue) bool {
 // isQuotedSubstituteWithPlainTail dit si une valeur entre guillemets est un Substitut (au plus précédé de son préfixe
 // public, safeLiteral) suivi, sur la ligne, d'un texte sans aucun guillemet : ce qu'écrit l'expurgation d'une
 // affectation dont seule la valeur est remplacée (SecretRange, assignmentValueRange, v0.17.0 : « password = "x" et la
-// suite »). La suite ne porte aucun littéral ; les autres familles de règles la lisent comme tout texte. Une valeur
+// suite »). La suite ne porte ni littéral ni mot à la forme d'un secret (isLiteralFreeTail) ; les autres familles de règles la lisent comme tout texte. Une valeur
 // fictive qui n'est pas un Substitut garde la règle de l'origine (suite d'expression : pas une valeur sûre).
 func isQuotedSubstituteWithPlainTail(text []byte, p *parsedValue) bool {
 	if p.kind != kindQuoted || !isSubstitute(jsTrim(text[p.start:p.valueEnd])) {
 		return false
 	}
 	tail := text[min(len(text), p.end+1):expressionEnd(text, p.end)]
-	return !bytes.ContainsAny(tail, "\"'`")
+	return isLiteralFreeTail(tail)
 }
 
 // isBareEnvironmentAssignment suit isBareEnvironmentAssignment de Secret Guard.

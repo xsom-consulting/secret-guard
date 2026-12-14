@@ -47,7 +47,7 @@ func (failingRandom) Read([]byte) (int, error) { return 0, errors.New("panne") }
 func call(t *testing.T, stdin string, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := run(args, strings.NewReader(stdin), &stdout, &stderr, memoryFiles{"note.txt": "password: " + testPassword + " et la suite du texte\n"},
+	code := run(args, strings.NewReader(stdin), &stdout, &stderr, memoryFiles{"note.txt": `password = "` + testPassword + `" et la suite du texte` + "\n"},
 		bytes.NewReader(testKey()))
 	return code, stdout.String(), stderr.String()
 }
@@ -61,10 +61,10 @@ func TestSingle(t *testing.T) {
 		}
 	})
 	t.Run("fichier nommé, langue anglaise, forme courte", func(t *testing.T) {
-		if code, out, _ := call(t, "", "--language", "en", "note.txt"); code != exitFindings || !strings.Contains(out, "[secret masked by xSOM #1: password, not the real value] et la suite") {
+		if code, out, _ := call(t, "", "--language", "en", "note.txt"); code != exitFindings || !strings.Contains(out, `[secret masked by xSOM #1: password, not the real value]" et la suite`) {
 			t.Fatalf("%d %q", code, strings.ReplaceAll(out, testPassword, "<valeur>"))
 		}
-		if code, out, _ := call(t, "", "--short", "note.txt"); code != exitFindings || out != "password: XSOM_MASQUE_1 et la suite du texte\n" {
+		if code, out, _ := call(t, "", "--short", "note.txt"); code != exitFindings || out != `password = "XSOM_MASQUE_1" et la suite du texte`+"\n" {
 			t.Fatalf("%d %q", code, strings.ReplaceAll(out, testPassword, "<valeur>"))
 		}
 	})
@@ -137,7 +137,7 @@ func TestBatch(t *testing.T) {
 	}
 
 	t.Run("une réponse par demande, dans l'ordre ; la même valeur garde son numéro d'un lot à l'autre", func(t *testing.T) {
-		input := demandOf("a", "password: "+testPassword+" et la suite du texte") + "\n" +
+		input := demandOf("a", `password = "`+testPassword+`" et la suite du texte`) + "\n" +
 			demandOf("b", "rien ici") +
 			demandOf("c", "TOKEN="+testToken) +
 			demandOf("d", `pwd = "`+testPassword+`"`)
@@ -158,8 +158,8 @@ func TestBatch(t *testing.T) {
 		if len(first) != 1 || len(last) != 1 || first[0].Ordinal != 1 || last[0].Ordinal != 1 || answers[2].Substitutions[0].Ordinal != 2 {
 			t.Fatalf("numéros : %+v %+v %+v", first, answers[2].Substitutions, last)
 		}
-		if s := first[0]; s.ByteStart != 10 || s.ByteEnd != 10+len(testPassword) || s.RuleID != "contextual_password" ||
-			*answers[0].Text != "password: "+s.Replacement+" et la suite du texte" {
+		if s := first[0]; s.ByteStart != 12 || s.ByteEnd != 12+len(testPassword) || s.RuleID != "contextual_password" ||
+			*answers[0].Text != `password = "`+s.Replacement+`" et la suite du texte` {
 			t.Fatalf("%+v", s)
 		}
 	})

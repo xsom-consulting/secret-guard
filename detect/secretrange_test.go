@@ -53,15 +53,16 @@ func TestSecretRangeValueOnly(t *testing.T) {
 	cases := []struct{ content, want string }{
 		{`password = "` + value + `" et la suite du texte`, `password = "█" et la suite du texte`},
 		{`password = '` + value + `', autre = 3`, `password = '█', autre = 3`},
-		{`password: ` + value + ` et la suite du texte`, `password: █ et la suite du texte`},
 		{`password = ` + value + ` # commentaire`, `password = █ # commentaire`},
 		{`password = ` + value + ` // commentaire`, `password = █ // commentaire`},
 		{`api_key="` + stripe + `" et encore du texte`, `api_key="█" et encore du texte`},
 		{`le token = "abcDEF123456ghiJKL" puis la suite`, `le token = "█" puis la suite`},
 		// La suite porte un autre littéral, ou n'est pas faite de mots : étendue entière, rien n'est laissé au hasard.
 		{`password = "` + value + `" + "` + value + `x"`, `password = █`},
-		{`password: ` + value + ` ` + value + `Z9 suite`, `password: █`},
-		{`password: ` + value + ` et 4f8a suite`, `password: █`},
+		{`password = "` + value + `" && envoie ` + value + `Z9`, `password = █`},
+		// Sans guillemets, des mots peuvent être la suite d'une phrase de passe : étendue entière.
+		{`password: ` + value + ` et la suite du texte`, `password: █`},
+		{`password = ` + value + ` # avant : ` + value + `Z9`, `password = █`},
 		// Valeur seule : inchangée.
 		{`password = "` + value + `"`, `password = "█"`},
 		{`password: ` + value, `password: █`},

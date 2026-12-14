@@ -1363,39 +1363,22 @@
       "expected": {
         "failure": "none",
         "text": [
-          "export TOKEN=\"gh",
-          "p_[secret masqu",
-          "é par xSOM n°1",
-          " : jeton GitHub,",
-          " pas la vraie va",
-          "leur]\" && curl -",
-          "u admin:[secret ",
-          "masqué par xSOM",
-          " n°2 : mot de p",
-          "asse, pas la vra",
-          "ie valeur] https",
-          "://x"
+          "export TOKEN=[se",
+          "cret masqué par",
+          " xSOM n°1 : jet",
+          "on GitHub, pas l",
+          "a vraie valeur]"
         ],
         "substitutions": [
           {
             "ruleId": "github_token",
             "secretType": "provider_token",
-            "byteStart": 14,
-            "byteEnd": 54,
-            "utf16Start": 14,
-            "utf16End": 54,
+            "byteStart": 13,
+            "byteEnd": 99,
+            "utf16Start": 13,
+            "utf16End": 99,
             "ordinal": 1,
-            "replacement": "ghp_[secret masqué par xSOM n°1 : jeton GitHub, pas la vraie valeur]"
-          },
-          {
-            "ruleId": "cli_basic_auth",
-            "secretType": "password",
-            "byteStart": 73,
-            "byteEnd": 89,
-            "utf16Start": 73,
-            "utf16End": 89,
-            "ordinal": 2,
-            "replacement": "[secret masqué par xSOM n°2 : mot de passe, pas la vraie valeur]"
+            "replacement": "[secret masqué par xSOM n°1 : jeton GitHub, pas la vraie valeur]"
           }
         ]
       }

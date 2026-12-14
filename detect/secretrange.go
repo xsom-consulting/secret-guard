@@ -13,7 +13,6 @@ package detect
 import (
 	"bytes"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -78,12 +77,13 @@ func SecretRange(content []byte, f Finding) (int, int) {
 // (hasExpressionTail) : « "x" et la suite », « x # commentaire ». La valeur seule est remplacée quand la suite ne peut
 // rien porter d'un secret :
 //   - valeur entre guillemets (« " », « ' », accent grave), fermés sur la ligne (guillemet échappé passé), suivie d'un
-//     texte sans aucun guillemet : aucun autre littéral n'y figure ;
-//   - valeur sans guillemets : premier mot, qui a la forme d'un secret (HasSecretShape), suivi d'une suite sans
-//     secret possible (isPlainTail : commentaire, ou mots faits de lettres seulement).
+//     texte sans guillemet (aucun autre littéral) ni mot à la forme d'un secret (isLiteralFreeTail) ;
+//   - valeur sans guillemets : premier mot, qui a la forme d'un secret (HasSecretShape), suivi d'un commentaire de
+//     fin de ligne (isPlainTail). Des mots après une valeur sans guillemets peuvent être la suite d'une phrase de
+//     passe : l'étendue entière est alors remplacée.
 //
-// Faux sinon (span sans suite, sur plusieurs lignes, suite qui porte un guillemet, un chiffre ou un mot à la forme
-// d'un secret) : l'étendue entière est remplacée.
+// Faux sinon (span sans suite, sur plusieurs lignes, suite qui porte un guillemet ou un mot à la forme d'un secret) :
+// l'étendue entière est remplacée.
 func assignmentValueRange(span []byte) (int, int, bool) {
 	if len(span) < 2 || bytes.ContainsAny(span, "\r\n") || !utf8.Valid(span) {
 		return 0, 0, false
@@ -100,7 +100,7 @@ func assignmentValueRange(span []byte) (int, int, bool) {
 				break
 			}
 		}
-		if closing < 2 || closing == len(span)-1 || bytes.ContainsAny(span[closing+1:], "\"'`") {
+		if closing < 2 || closing == len(span)-1 || !isLiteralFreeTail(span[closing+1:]) {
 			return 0, 0, false
 		}
 		return 1, closing, true
@@ -115,35 +115,22 @@ func assignmentValueRange(span []byte) (int, int, bool) {
 	return 0, first, true
 }
 
-// isPlainTail dit si rest, ce qui suit sur sa ligne une valeur sans guillemets, ne peut rien porter d'un secret : un
-// commentaire de fin de ligne (« # », « // ») sans guillemet ni mot à la forme d'un secret (il peut citer une ancienne
-// valeur), ou deux mots au moins faits de lettres seulement (apostrophes et tirets admis, ponctuation finale retirée),
-// dont aucun n'a la forme d'un secret. Un seul mot peut être la suite d'une phrase de passe en deux mots : faux.
+// isLiteralFreeTail dit si tail, ce qui suit sur sa ligne une valeur entre guillemets, ne peut rien porter d'un
+// secret : aucun guillemet (donc aucun autre littéral) et aucun mot à la forme d'un secret (HasSecretShape : une valeur
+// sans guillemets accolée à l'expression, « "x" + <jeton> », « "x" && curl -u nom:<mot de passe> »).
+func isLiteralFreeTail(tail []byte) bool {
+	return utf8.Valid(tail) && !bytes.ContainsAny(tail, "\"'`") && !HasSecretShape(tail)
+}
+
+// isPlainTail dit si rest, ce qui suit sur sa ligne une valeur sans guillemets, n'est qu'un commentaire de fin de
+// ligne (« # », « // ») sans guillemet ni mot à la forme d'un secret (il peut citer une ancienne valeur). Des mots
+// après la valeur peuvent être la suite d'une phrase de passe : faux, l'étendue entière est remplacée.
 func isPlainTail(rest []byte) bool {
 	rest = bytes.TrimLeft(rest, " \t")
-	if len(rest) == 0 || !utf8.Valid(rest) {
+	if len(rest) == 0 || (rest[0] != '#' && !bytes.HasPrefix(rest, []byte("//"))) {
 		return false
 	}
-	if rest[0] == '#' || bytes.HasPrefix(rest, []byte("//")) {
-		return !HasSecretShape(rest) && !bytes.ContainsAny(rest, "\"'`")
-	}
-	words := 0
-	for _, word := range bytes.Fields(rest) {
-		word = bytes.TrimRight(word, ".,;:!?")
-		if len(word) == 0 {
-			continue
-		}
-		for _, r := range string(word) {
-			if !unicode.IsLetter(r) && r != '\'' && r != '’' && r != '-' {
-				return false
-			}
-		}
-		if HasSecretShape(word) {
-			return false
-		}
-		words++
-	}
-	return words >= 2
+	return isLiteralFreeTail(rest)
 }
 
 // FirstLineSecretEnd rend la fin de la première ligne de l'étendue d'un constat f de content, d'une règle « motif seul » de rules
