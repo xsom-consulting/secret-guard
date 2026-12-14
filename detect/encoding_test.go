@@ -161,6 +161,14 @@ func TestDecodeBudget(t *testing.T) {
 		if err := scanErr(strings.Repeat(rejected+" ", 129)); !errors.Is(err, errDecodeBudgetExhausted) {
 			t.Fatalf("candidats refusés : %v", err)
 		}
+		// Écart avec Secret Guard (v0.17.0) : sauf ceux dont les octets n'ont rien d'un texte (isBinaryBase64).
+		var binary strings.Builder
+		for i := 0; i < 4*maxDecodeAttempts; i++ {
+			binary.WriteString(ordinaryID(i, 24) + " ")
+		}
+		if err := scanErr(binary.String()); err != nil {
+			t.Fatalf("candidats binaires : %v", err)
+		}
 	})
 
 	t.Run("budget — 128 décodages au plus, puis épuisé sans nouveau débit", func(t *testing.T) {
