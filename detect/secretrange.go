@@ -13,6 +13,7 @@ package detect
 import (
 	"bytes"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,6 +26,8 @@ import (
 //     jusqu'au premier guillemet ou à la première barre oblique inverse (authValueLength) ;
 //   - private_key_pem : le corps entre la ligne BEGIN et la ligne END ; private_key_pem_incomplete : ce qui suit la
 //     ligne BEGIN ;
+//   - affectation dont la valeur est suivie d'un texte sur la même ligne (assignmentValueRange, v0.17.0) : la
+//     valeur seule, quand la suite ne peut rien porter d'un secret ;
 //   - tout autre constat : l'étendue entière.
 //
 // Une étendue dont la forme n'est pas exactement celle de sa règle (étendue née de la fusion de plusieurs règles, ou
@@ -61,10 +64,86 @@ func SecretRange(content []byte, f Finding) (int, int) {
 	case rulePrivateKeyIncomplete:
 		start, end, ok = pemBodySpan(span, false)
 	}
+	if (!ok || end <= start) && !isCustomFinding(f) {
+		start, end, ok = assignmentValueRange(span)
+	}
 	if !ok || end <= start {
 		return f.ByteStart, f.ByteEnd
 	}
 	return f.ByteStart + start, f.ByteStart + end
+}
+
+// assignmentValueRange rend, dans span, l'étendue de la valeur d'une affectation que suit un texte sur la même ligne
+// (v0.17.0). L'affectation ordinaire rend alors une étendue qui va de la valeur à la fin de l'expression
+// (hasExpressionTail) : « "x" et la suite », « x # commentaire ». La valeur seule est remplacée quand la suite ne peut
+// rien porter d'un secret :
+//   - valeur entre guillemets (« " », « ' », accent grave), fermés sur la ligne (guillemet échappé passé), suivie d'un
+//     texte sans aucun guillemet : aucun autre littéral n'y figure ;
+//   - valeur sans guillemets : premier mot, qui a la forme d'un secret (HasSecretShape), suivi d'une suite sans
+//     secret possible (isPlainTail : commentaire, ou mots faits de lettres seulement).
+//
+// Faux sinon (span sans suite, sur plusieurs lignes, suite qui porte un guillemet, un chiffre ou un mot à la forme
+// d'un secret) : l'étendue entière est remplacée.
+func assignmentValueRange(span []byte) (int, int, bool) {
+	if len(span) < 2 || bytes.ContainsAny(span, "\r\n") || !utf8.Valid(span) {
+		return 0, 0, false
+	}
+	if quote := span[0]; quote == '"' || quote == '\'' || quote == '`' {
+		closing := -1
+		for i := 1; i < len(span); i++ {
+			if span[i] == '\\' {
+				i++
+				continue
+			}
+			if span[i] == quote {
+				closing = i
+				break
+			}
+		}
+		if closing < 2 || closing == len(span)-1 || bytes.ContainsAny(span[closing+1:], "\"'`") {
+			return 0, 0, false
+		}
+		return 1, closing, true
+	}
+	first := bytes.IndexAny(span, " \t")
+	if first <= 0 || !HasSecretShape(span[:first]) {
+		return 0, 0, false
+	}
+	if !isPlainTail(span[first:]) {
+		return 0, 0, false
+	}
+	return 0, first, true
+}
+
+// isPlainTail dit si rest, ce qui suit sur sa ligne une valeur sans guillemets, ne peut rien porter d'un secret : un
+// commentaire de fin de ligne (« # », « // ») sans guillemet ni mot à la forme d'un secret (il peut citer une ancienne
+// valeur), ou deux mots au moins faits de lettres seulement (apostrophes et tirets admis, ponctuation finale retirée),
+// dont aucun n'a la forme d'un secret. Un seul mot peut être la suite d'une phrase de passe en deux mots : faux.
+func isPlainTail(rest []byte) bool {
+	rest = bytes.TrimLeft(rest, " \t")
+	if len(rest) == 0 || !utf8.Valid(rest) {
+		return false
+	}
+	if rest[0] == '#' || bytes.HasPrefix(rest, []byte("//")) {
+		return !HasSecretShape(rest) && !bytes.ContainsAny(rest, "\"'`")
+	}
+	words := 0
+	for _, word := range bytes.Fields(rest) {
+		word = bytes.TrimRight(word, ".,;:!?")
+		if len(word) == 0 {
+			continue
+		}
+		for _, r := range string(word) {
+			if !unicode.IsLetter(r) && r != '\'' && r != '’' && r != '-' {
+				return false
+			}
+		}
+		if HasSecretShape(word) {
+			return false
+		}
+		words++
+	}
+	return words >= 2
 }
 
 // FirstLineSecretEnd rend la fin de la première ligne de l'étendue d'un constat f de content, d'une règle « motif seul » de rules

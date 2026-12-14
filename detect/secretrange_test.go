@@ -2,7 +2,10 @@
 
 package detect
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // TestSecretRangeBounds : une étendue hors du contenu est rendue telle quelle, sans lecture ; FirstLineSecretEnd
 // refuse des règles absentes, un constat du client et une étendue hors du contenu.
@@ -37,6 +40,41 @@ func TestSecretRangeBounds(t *testing.T) {
 	} {
 		if end, ok := c.rules.FirstLineSecretEnd(content, c.f); ok || end != 0 {
 			t.Errorf("%+v : %d %t", c.f, end, ok)
+		}
+	}
+}
+
+// TestSecretRangeValueOnly (v0.17.0) : l'étendue d'une affectation dont la valeur est suivie d'un texte sur la même
+// ligne (« password = "x" et la suite ») est ramenée à la valeur ; la suite, qui ne porte aucun littéral, est gardée.
+func TestSecretRangeValueOnly(t *testing.T) {
+	rules := loadInitialRules(t)
+	value := "OBH" + "aA5pTy" + "12rN7"
+	stripe := "sk_" + "test_" + "abcDEF123456ghiJKL7890"
+	cases := []struct{ content, want string }{
+		{`password = "` + value + `" et la suite du texte`, `password = "█" et la suite du texte`},
+		{`password = '` + value + `', autre = 3`, `password = '█', autre = 3`},
+		{`password: ` + value + ` et la suite du texte`, `password: █ et la suite du texte`},
+		{`password = ` + value + ` # commentaire`, `password = █ # commentaire`},
+		{`password = ` + value + ` // commentaire`, `password = █ // commentaire`},
+		{`api_key="` + stripe + `" et encore du texte`, `api_key="█" et encore du texte`},
+		{`le token = "abcDEF123456ghiJKL" puis la suite`, `le token = "█" puis la suite`},
+		// La suite porte un autre littéral, ou n'est pas faite de mots : étendue entière, rien n'est laissé au hasard.
+		{`password = "` + value + `" + "` + value + `x"`, `password = █`},
+		{`password: ` + value + ` ` + value + `Z9 suite`, `password: █`},
+		{`password: ` + value + ` et 4f8a suite`, `password: █`},
+		// Valeur seule : inchangée.
+		{`password = "` + value + `"`, `password = "█"`},
+		{`password: ` + value, `password: █`},
+	}
+	for _, c := range cases {
+		content := []byte(c.content)
+		result := Scan(content, rules, Options{})
+		if !result.Complete || len(result.Findings) != 1 {
+			t.Fatalf("%q : %+v", c.want, result)
+		}
+		start, end := SecretRange(content, result.Findings[0])
+		if got := string(content[:start]) + "█" + string(content[end:]); got != c.want {
+			t.Errorf("%q, attendu %q", strings.ReplaceAll(got, value, "<valeur>"), c.want)
 		}
 	}
 }
