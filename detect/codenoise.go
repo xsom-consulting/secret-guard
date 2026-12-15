@@ -456,6 +456,10 @@ func referenceAt(v *view, i, limit int, secretType string) (reference, bool) {
 			for j < limit && isWordByte(text[j]) {
 				j++
 			}
+			if isSecretShapedName(text[i+1 : j]) {
+				// Mot de passe qui commence par « $ » (v0.17.0, commandpassword.go), pas une variable.
+				return reference{}, false
+			}
 			return reference{end: j, inner: j}, true
 		}
 	case text[i] == '%' && i+1 < limit && bytes.IndexByte([]byte("svdq"), text[i+1]) >= 0:

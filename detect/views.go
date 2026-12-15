@@ -1076,6 +1076,14 @@ func lineWrappedBase64Views(v *view, windows *windowBudget, budget *viewBudget) 
 			rightLength := right - rightStart
 			if leftLength >= 8 && rightLength >= 8 {
 				extendedEnd := consumeWrappedTail(text, right, leftLength+rightLength)
+				if !joinedBase64Decodable(text, left+1, extendedEnd) {
+					// Écart avec Secret Guard (v0.17.0, UPSTREAM.md) : fenêtre dont le candidat ne serait pas décodé
+					// (deux mots de prose ou deux identifiants de part et d'autre du saut de ligne), ni construite
+					// ni comptée. Sa zone est marquée couverte, comme une fenêtre construite : sans cela, chaque saut
+					// de ligne suivant relirait jusqu'à 16 384 caractères (coût quadratique, relecture du 2026-12-15).
+					coveredUntil = extendedEnd
+					goto next
+				}
 				window, err := joinedWindow(v, left+1, extendedEnd, budget)
 				if err != nil {
 					return nil, err
@@ -1090,11 +1098,46 @@ func lineWrappedBase64Views(v *view, windows *windowBudget, budget *viewBudget) 
 				}
 			}
 		}
-		next := bytes.IndexByte(text[newline+1:], '\n')
-		if next < 0 {
+	next:
+		following := bytes.IndexByte(text[newline+1:], '\n')
+		if following < 0 {
 			break
 		}
-		newline += 1 + next
+		newline += 1 + following
 	}
 	return joined, nil
+}
+
+// maxJoinedNameCharacters : longueur la plus grande d'une fenêtre jointe écartée parce qu'elle a la forme d'un nom.
+const maxJoinedNameCharacters = 256
+
+// joinedBase64Decodable dit si la fenêtre text[start:end], une fois ses sauts de ligne et leur indentation retirés,
+// porte un candidat que forEachBase64Candidate décoderait : 20 caractères au moins, forme plausible
+// (isPlausibleBase64Payload), et pas la forme d'un nom
+// (isNameCandidate) de maxJoinedNameCharacters caractères au plus (deux mots, deux identifiants ; au-delà, la fenêtre
+// est construite et comptée comme dans l'origine). Une fenêtre n'est faite que d'une suite de caractères base64, de sauts de ligne et
+// d'indentation, puis d'au plus deux « = » ; bornée à maxJoinedCandidateCharacters caractères.
+func joinedBase64Decodable(text []byte, start, end int) bool {
+	if isRedactLabelAt(text, start) {
+		// Nom d'un libellé de masquage : décodé et débité comme dans l'origine (forEachBase64Candidate).
+		return true
+	}
+	joined := make([]byte, 0, end-start)
+	for i := start; i < end; i++ {
+		if c := text[i]; isBase64Character(c) || c == '=' {
+			joined = append(joined, c)
+		}
+	}
+	defer clear(joined)
+	if len(bytes.TrimRight(joined, "=")) < minBase64CandidateLength {
+		return false
+	}
+	value := string(joined)
+	// Candidat qui ne serait pas décodé (forEachBase64Candidate) : moins de quatre symboles distincts (une ligne de
+	// « / » ou de « = » d'un commentaire), alphabet mêlé, longueur impossible ; ou nom.
+	// Au-delà de maxBase64CandidateLength, la fenêtre porte plusieurs candidats, jugés chacun : construite.
+	if len(joined) <= maxBase64CandidateLength && !isPlausibleBase64Payload(value) {
+		return false
+	}
+	return len(joined) > maxJoinedNameCharacters || !isNameCandidate(value)
 }

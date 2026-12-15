@@ -147,6 +147,11 @@ var (
 // JavaScript retirés aux deux bouts.
 func isPlaceholder(value []byte) bool {
 	trimmed := jsTrim(value)
+	if len(trimmed) > 1 && trimmed[0] == '$' && isSecretShapedName(trimmed[1:]) {
+		// Écart avec Secret Guard (v0.17.0, commandpassword.go) : mot de passe qui commence par « $ », pas un nom de
+		// variable.
+		return false
+	}
 	return placeholderPattern.Match(trimmed) || placeholderWordPattern.Match(trimmed)
 }
 

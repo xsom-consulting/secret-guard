@@ -1330,3 +1330,70 @@ hasard passe pour un nom avec une probabilité d'au plus 2^-4 (inégalité de Ma
 
 Corpus de parité (299 constats `high_entropy`), `TestNoiseEntropyCorpus`, `TestComparisonBetterleaks` : inchangés. Banc de
 bruit et corpus tenu à l'écart : [docs/bench.md](docs/bench.md).
+
+## Texte ordinaire et expurgation avant indexation (v0.17.0)
+
+Relevé du 2026-12-14 (Secret Guard v0.16.1 comme moteur de l'expurgation des transcriptions de sessions avant leur
+indexation, outil `memoire-sessions`) : analyses incomplètes sur du texte ordinaire, six formes de mot de passe
+manquées, six étendues sur des noms, texte perdu après une valeur. Écarts d'analyse ajoutés ; **corpus de parité
+inchangé** (`TestParity`, `TestRedactParity`, `TestCustomRedactParity`).
+
+- **Budgets** (`detect/encoding.go`, `detect/views.go`). Le budget de 128 décodages se vidait sur un journal
+  d'identifiants de requête et d'UUID (300 lignes, 12,6 Ko : 129 décodages, aucun texte), celui de 128 fenêtres de
+  lignes jointes sur de la prose et du code aux lignes coupées (605 Kio). Un candidat refusé au décodage dont les octets
+  n'ont rien d'un texte (moins de 75 % d'octets imprimables, `isBinaryBase64`) n'est plus débité ; une fenêtre jointe
+  dont le candidat a la forme d'un nom (`isNameCandidate`, 256 caractères au plus) ou fait moins de 20 caractères n'est
+  plus construite ni comptée, ni une fenêtre qui ne tient qu'en un candidat jamais décodé (moins de quatre symboles
+  distincts : lignes de « //////// » d'un commentaire, relevé sur un fichier source de zod de 160 Ko). Les budgets ne
+  changent pas, et tout ce qui est décodé en texte, donc analysé de nouveau,
+  reste débité : 129 charges décodées en texte, ou 129 charges coupées par un saut de ligne, rendent toujours l'analyse
+  incomplète (`TestOrdinaryTextKeepsBudgets`). Écart avec l'origine : un candidat refusé dont les octets sont presque du
+  texte reste débité (`upstream/scan.test.ts > … > charges rejected Base64 candidates`, inchangé).
+- **Mot de passe en option d'une commande** (`detect/commandpassword.go`) : `mysql -p<valeur>`, `--password=<valeur>`,
+  `sshpass -p <valeur>`, `docker|podman|nerdctl|buildah login -p <valeur>`, commande en tête de ligne ou après un
+  séparateur ; `-p` seul de mysql, références, substitutions et valeurs fictives écartés.
+- **Mot de passe d'URL qui contient « / »** (`slashPasswordRange`, `detect/urlrepair.go`) : l'URL est refusée par la
+  norme (la barre clôt l'autorité) ; le mot de passe est lu s'il a trois classes de caractères et qu'un hôte valide suit
+  le « @ ».
+- **Mot de passe qui commence par « $ »** (`isSecretShapedName`) : une valeur faite surtout de lettres isolées, de paires
+  et de morceaux imprononçables, que le modèle de nom ne reconnaît pas, n'est plus une référence de variable. Mesure :
+  aucun des 46 noms de variables essayés (`k8sV1Beta2`, `md5Sha1Sum`, `tlsCrtPath`…), 70 à 78 % des tirages de 8 à 16
+  caractères alphanumériques.
+- **Mot de passe tout en lettres** (`isRandomLetters`) : après `mot de passe :` ou `=`, 10 à 64 lettres imprononçables
+  que le modèle de nom juge aléatoires. 0,3 % des mots de 10 lettres ou plus d'un dictionnaire anglais et des documents
+  du dépôt ont cette forme ; deux tiers des tirages de 10 minuscules.
+- **Noms pris pour des valeurs** (`detect/namevalues.go`) : nom d'en-tête HTTP (`"Authorization": "Content-Type"`),
+  variable de trois lettres au plus dont le nom sert ailleurs, instruction après le « : » d'une ligne de bloc Python,
+  empreinte nommée comme telle (dernier mot du nom, longueur et alphabet d'une empreinte, aucun mot de secret dans le
+  nom).
+- **IBAN d'un pays inconnu** (`isValidIBAN`) : admis seulement écrit en majuscules ; la fin d'un UUID en minuscules
+  suivie d'un mot (« ce423e96401a dur ») passait la clé de contrôle une fois sur 97 (journaux, 2026-12-15).
+- **Valeur seule** (`detect.SecretRange`, `assignmentValueRange`) : voir README, « Expurgation ». Le Substitut posé
+  ainsi est reconnu à la nouvelle analyse (`isQuotedSubstituteWithPlainTail`, `isUnquotedSubstitute`).
+
+**Relecture adverse avant fusion** (2026-12-15, sous-agent, essais rejoués v0.16.1 contre cette version) : quatre fuites
+introduites par les premières versions de ces écarts, corrigées avant la fusion et figées dans `detect/review_test.go`.
+Une exclusion de nom ne vaut plus que pour une valeur seule dans son expression (`valueEndsExpression`) ; une
+instruction, seulement si ses littéraux sont des messages en prose et le reste du code ordinaire (`isPlainCodeTail`) ;
+la valeur seule, seulement si la suite commence par une espace et n'est faite que de mots ordinaires, sans plus de
+trois mots de contenu de suite (`detect/prosetail.go` : une phrase de passe de quatre mots garde l'étendue entière) ;
+après une option longue, seulement des arguments ordinaires (`isPlainCommandWord`) ; empreintes nommées : noms coupés
+aussi en casse de chameau, plus de mots de secret, longueurs base64 d'un SHA-256 réservées aux noms d'algorithme ; une
+fenêtre jointe écartée marque sa zone couverte (sans cela, 1 Mio de lignes courtes passait de 0,4 s à 12 s).
+
+**API publique** : `detect.SecretRange` rend désormais, pour une affectation suivie de prose, l'étendue de la valeur seule
+au lieu de l'étendue entière : tout appelant qui s'en sert pour remplacer (expurgation, module WebAssembly, produits qui
+embarquent le moteur) garde le texte qui suit la valeur.
+
+**Limites connues, inchangées depuis la v0.16.1** : un secret écrit dans le commentaire qui suit une valeur entre
+guillemets (`password = "x" # avant : <valeur>`) reste en clair, le commentaire n'ayant jamais fait partie de
+l'étendue ; un caractère NUL dans un nom (`pass\u0000word = …`) le soustrait à l'affectation ordinaire ; environ un
+quart des mots de passe en « $ » tirés au hasard gardent la forme d'un nom de variable.
+
+**Banc de bruit** (`tools/bruit`, rapport réécrit le 2026-12-15) : les 20 fichiers que la v0.16.1 rendait incomplets
+sont analysés (1 702 constats) ; ailleurs, face à la v0.16.1, 4 constats de plus (3 étendues base64 d'images
+passées d'`iban` à `high_entropy`, et un mot de passe d'URL avec « / ») et 55 de moins, tous des noms. Un fichier
+reste incomplet (gitleaks, `cmd/generate/config/rules/jwt.go` : des dizaines de JWT décodés en texte).
+
+**Vitesse** (`BenchmarkScan`, 64 et 256 Kio, huit passes alternées avec la v0.16.1 sur la même machine, chargée) :
+aucun écart significatif (−5 % à +4 %, p > 0,19).

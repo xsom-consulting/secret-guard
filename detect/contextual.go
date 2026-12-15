@@ -208,6 +208,12 @@ func (r *Rules) scanAssignmentPattern(v *view, ctx *contextualText, p *assignmen
 		if p.valueShape && !indirectValueShape(v, parsed) {
 			continue
 		}
+		// Écart avec Secret Guard (namevalues.go, v0.17.0) : nom d'en-tête, variable courte, instruction.
+		if (isHeaderName(key, value) && valueEndsExpression(text, parsed)) || (parsed.kind == kindUnquoted &&
+			(isStatementValue(text, parsed.start) || isShortCodeReference(text, m[2], text[m[3]:valueSyntaxOffset], value,
+				parsed.start, parsed.valueEnd, ctx.isBareEnvironmentAssignment(&match, lang)))) {
+			continue
+		}
 		if ctx.safeContextualValue(&match, parsed, lang) ||
 			isJSONSchemaTypeDescriptor(parsed, value, lang) ||
 			ctx.isSymbolicEnumValue(&match, key, parsed, value) ||
@@ -735,7 +741,7 @@ func (ctx *contextualText) safeContextualValue(m *assignmentMatch, p *parsedValu
 	if (safeLiteral(value) || isAuthSchemeSubstitute(value) || isSubstitutePEM(value)) && !hasExpressionTail(text, p) {
 		return true
 	}
-	if isUnquotedSubstitute(text, p) {
+	if isUnquotedSubstitute(text, p) || isQuotedSubstituteWithPlainTail(text, p) {
 		return true
 	}
 	if ctx.isBareEnvironmentAssignment(m, lang) {
@@ -784,7 +790,30 @@ func isUnquotedSubstitute(text []byte, p *parsedValue) bool {
 	if end, ok := authSchemeEnd(text[p.start:p.valueEnd]); ok {
 		start += end
 	}
-	return isSubstituteFragment(text, start, p.valueEnd)
+	if isSubstituteFragment(text, start, p.valueEnd) {
+		return true
+	}
+	// Substitut complet suivi d'un commentaire de fin de ligne (isPlainTail, v0.17.0) : ce qu'écrit l'expurgation
+	// d'une valeur sans guillemets dont seule la valeur est remplacée (« password = x # commentaire »).
+	stop, ok := substituteAt(text, start)
+	if !ok || stop >= p.valueEnd {
+		return false
+	}
+	// De même après une option longue de commande (« --password=<Substitut> base ») : la valeur est le premier mot.
+	return isPlainTail(text[stop:p.valueEnd]) || (followsLongOption(text, start) && isCommandArgsTail(text[stop:p.valueEnd]))
+}
+
+// isQuotedSubstituteWithPlainTail dit si une valeur entre guillemets est un Substitut (au plus précédé de son préfixe
+// public, safeLiteral) suivi, sur la ligne, d'un texte sans aucun guillemet : ce qu'écrit l'expurgation d'une
+// affectation dont seule la valeur est remplacée (SecretRange, assignmentValueRange, v0.17.0 : « password = "x" et la
+// suite »). La suite est de la prose (isProseTail) ; les autres familles de règles la lisent comme tout texte. Une valeur
+// fictive qui n'est pas un Substitut garde la règle de l'origine (suite d'expression : pas une valeur sûre).
+func isQuotedSubstituteWithPlainTail(text []byte, p *parsedValue) bool {
+	if p.kind != kindQuoted || !isSubstitute(jsTrim(text[p.start:p.valueEnd])) {
+		return false
+	}
+	tail := text[min(len(text), p.end+1):expressionEnd(text, p.end)]
+	return isProseTail(tail)
 }
 
 // isBareEnvironmentAssignment suit isBareEnvironmentAssignment de Secret Guard.

@@ -11,6 +11,8 @@ package detect
 
 import (
 	"bytes"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -133,4 +135,94 @@ func brokenURLPasswordRange(span []byte) (int, int, bool) {
 		return 0, 0, false
 	}
 	return start, passwordEnd, true
+}
+
+// slashPasswordRange rend, dans candidate (URL candidate de scanCredentialURLs), l'étendue d'un mot de passe qui
+// contient une barre oblique écrite telle quelle (v0.17.0) : « schéma://utilisateur:mot/de/passe@hôte/chemin ». La
+// norme arrête l'autorité à la première barre : « utilisateur:mot » y est alors un hôte et un port invalide, et l'URL
+// est refusée ; relevé le 2026-12-14, le mot de passe passait sans constat. Il est lu quand :
+//   - ce qui précède la première barre est « utilisateur:début », sans « @ », le début n'étant pas un port (pas que
+//     des chiffres) ;
+//   - un « @ » suit, avant « ? » ou « # », lui-même suivi d'un hôte valide ;
+//   - le mot de passe, du « : » au dernier « @ », a la forme d'un mot de passe annoncé (passwordPhraseShape sans le
+//     refus des chemins : 8 points de code, trois classes de caractères) : « dépôt:organisation/projet@version » n'en
+//     a que deux.
+func slashPasswordRange(candidate []byte) (int, int, bool) {
+	sep := bytes.Index(candidate, []byte("://"))
+	if sep <= 0 {
+		return 0, 0, false
+	}
+	special := specialSchemes[strings.ToLower(string(candidate[:sep]))]
+	restStart := sep + 3
+	slash := bytes.IndexByte(candidate[restStart:], '/')
+	if slash <= 0 {
+		return 0, 0, false
+	}
+	first := candidate[restStart : restStart+slash]
+	colon := bytes.IndexByte(first, ':')
+	if colon <= 0 || colon == len(first)-1 || bytes.ContainsAny(first, "@?#\\") {
+		return 0, 0, false
+	}
+	digits := true
+	for _, c := range first[colon+1:] {
+		digits = digits && isASCIIDigit(c)
+	}
+	if digits {
+		return 0, 0, false
+	}
+	end := len(candidate)
+	if stop := bytes.IndexAny(candidate[restStart:], "?#"); stop >= 0 {
+		end = restStart + stop
+	}
+	at := bytes.LastIndexByte(candidate[restStart:end], '@')
+	if at < 0 {
+		return 0, 0, false
+	}
+	at += restStart
+	hostEnd := len(candidate)
+	if stop := bytes.IndexAny(candidate[at+1:], "/?#"); stop >= 0 {
+		hostEnd = at + 1 + stop
+	}
+	if hostEnd == at+1 || !validHostAndPort(candidate[at+1:hostEnd], special) {
+		return 0, 0, false
+	}
+	passwordStart := restStart + colon + 1
+	password := candidate[passwordStart:at]
+	if bytes.IndexByte(password, '@') >= 0 || !threeClassPassword(password) || safeLiteral(password) {
+		return 0, 0, false
+	}
+	return passwordStart, at, true
+}
+
+// threeClassPassword dit si value a 8 à 256 points de code et trois classes de caractères au moins (minuscules,
+// majuscules, chiffres, autres), sans blanc ni caractère de commande.
+func threeClassPassword(value []byte) bool {
+	if !utf8.Valid(value) {
+		return false
+	}
+	if runes := utf8.RuneCount(value); runes < passwordPhraseMinRunes || runes > passwordPhraseMaxRunes {
+		return false
+	}
+	var lower, upper, digit, other bool
+	for _, r := range string(value) {
+		switch {
+		case isJSWhitespace(r) || unicode.IsControl(r):
+			return false
+		case unicode.IsLower(r):
+			lower = true
+		case unicode.IsUpper(r) || unicode.IsTitle(r):
+			upper = true
+		case '0' <= r && r <= '9':
+			digit = true
+		default:
+			other = true
+		}
+	}
+	classes := 0
+	for _, present := range []bool{lower, upper, digit, other} {
+		if present {
+			classes++
+		}
+	}
+	return classes >= 3
 }

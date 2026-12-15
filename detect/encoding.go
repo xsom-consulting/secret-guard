@@ -167,17 +167,77 @@ func decodeBase64(value string, maxDecoded int) (string, bool) {
 // decodeBase64 débite le budget avant tout décodage (decodeBase64Budgeted de Secret Guard). Budget épuisé, déjà ou
 // par ce candidat : errDecodeBudgetExhausted.
 func (b *decodeBudget) decodeBase64(value string, maxDecoded int) (string, bool, error) {
+	if err := b.debit(value, maxDecoded); err != nil {
+		return "", false, err
+	}
+	text, ok := decodeBase64(value, maxDecoded)
+	return text, ok, nil
+}
+
+// debit compte un décodage de value et ses octets (bornés à maxDecoded+1). Budget épuisé, déjà ou par ce candidat :
+// errDecodeBudgetExhausted.
+func (b *decodeBudget) debit(value string, maxDecoded int) error {
 	if b.exhausted {
-		return "", false, errDecodeBudgetExhausted
+		return errDecodeBudgetExhausted
 	}
 	b.candidates++
 	b.bytes += min((utf16Length(value)*3+3)/4, maxDecoded+1)
 	if b.candidates > maxDecodeAttempts || b.bytes > maxDecodedBytes {
 		b.exhausted = true
-		return "", false, errDecodeBudgetExhausted
+		return errDecodeBudgetExhausted
 	}
-	text, ok := decodeBase64(value, maxDecoded)
-	return text, ok, nil
+	return nil
+}
+
+// binaryBase64MaxPrintable : part d'octets imprimables ASCII, en pour cent, sous laquelle le décodage d'un candidat
+// n'a rien d'un texte. Des octets aléatoires en ont 37 % (95 sur 256) ; à 15 octets, le plus court candidat, moins
+// d'un tirage sur mille dépasse 75 %. Le base64 d'un texte presque lisible (quelques octets invalides) reste au-dessus.
+const binaryBase64MaxPrintable = 75
+
+// isBinaryBase64 dit si value, candidat base64 standard ou URL, se décode en octets qui n'ont rien d'un texte : moins
+// de binaryBase64MaxPrintable pour cent d'octets imprimables ASCII (espaces, tabulations et sauts de ligne compris).
+// Un caractère hors alphabet ou un quadruplet incomplet : faux (le candidat reste débité). Linéaire, sans allocation.
+func isBinaryBase64(value string) bool {
+	length := len(value)
+	for length > 0 && value[length-1] == '=' {
+		length--
+	}
+	total, printable := 0, 0
+	count := func(b byte) {
+		total++
+		if b == '\n' || b == '\r' || b == '\t' || (b >= ' ' && b < 0x7f) {
+			printable++
+		}
+	}
+	var quad [4]byte
+	for i := 0; i < length; i += 4 {
+		n := min(4, length-i)
+		if n == 1 {
+			return false
+		}
+		for k := 0; k < n; k++ {
+			c := value[i+k]
+			switch c {
+			case '-':
+				c = '+'
+			case '_':
+				c = '/'
+			}
+			sextet := base64Sextets[c]
+			if sextet < 0 {
+				return false
+			}
+			quad[k] = byte(sextet)
+		}
+		count(quad[0]<<2 | quad[1]>>4)
+		if n > 2 {
+			count(quad[1]&15<<4 | quad[2]>>2)
+		}
+		if n > 3 {
+			count(quad[2]&3<<6 | quad[3])
+		}
+	}
+	return total > 0 && printable*100 < total*binaryBase64MaxPrintable
 }
 
 // isJSONObject dit si text est un document JSON dont la valeur est un objet (JSON.parse puis typeof "object", ni
@@ -298,7 +358,7 @@ type sourceRange struct{ start, end int }
 
 // forEachBase64Candidate décode, dans le budget de l'analyse, chaque candidat base64 plausible de la vue qui n'a pas
 // déjà été vu à la même étendue de la source, et passe le texte décodé à visit (boucle de scanBase64Candidates de
-// Secret Guard ; l'analyse du texte décodé relève de scan.go). Un candidat refusé par le décodage est débité.
+// Secret Guard ; l'analyse du texte décodé relève de scan.go). Un candidat refusé par le décodage est débité, sauf si ses octets n'ont rien d'un texte (isBinaryBase64).
 func forEachBase64Candidate(v *view, budget *decodeBudget, seen map[sourceRange]struct{}, visit func(start, end int, decoded string) error) error {
 	return base64Candidates(v.text, func(viewStart, viewEnd int) error {
 		value := string(v.text[viewStart:viewEnd])
@@ -311,8 +371,27 @@ func forEachBase64Candidate(v *view, budget *decodeBudget, seen map[sourceRange]
 			return nil
 		}
 		seen[key] = struct{}{}
-		decoded, ok, err := budget.decodeBase64(value, maxCandidateDecodedBytes)
-		if err != nil || !ok {
+		if isRedactLabelAt(v.text, viewStart) {
+			// Nom d'un libellé de masquage : débité comme dans l'origine, décodé ou non (parité du masquage).
+			decoded, ok, err := budget.decodeBase64(value, maxCandidateDecodedBytes)
+			if err != nil || !ok {
+				return err
+			}
+			return visit(start, end, decoded)
+		}
+		// Écart avec Secret Guard (v0.17.0, UPSTREAM.md) : un candidat refusé au décodage dont les octets n'ont rien
+		// d'un texte (identifiant de requête, UUID, empreinte : isBinaryBase64) n'est pas débité. Le budget borne le
+		// travail qui suit un décodage (une analyse entière du texte décodé) et les charges presque lisibles ; le
+		// décodage lui-même est linéaire, chaque étendue de la source n'étant décodée qu'une fois (seen). Un journal
+		// plein d'identifiants, dont aucun n'est une charge, épuisait sinon les 128 décodages.
+		if budget.exhausted {
+			return errDecodeBudgetExhausted
+		}
+		decoded, ok := decodeBase64(value, maxCandidateDecodedBytes)
+		if !ok && isBinaryBase64(value) {
+			return nil
+		}
+		if err := budget.debit(value, maxCandidateDecodedBytes); err != nil || !ok {
 			return err
 		}
 		return visit(start, end, decoded)
