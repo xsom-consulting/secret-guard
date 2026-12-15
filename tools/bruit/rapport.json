@@ -794,11 +794,7 @@
         },
         {
           "name": "high_entropy",
-          "count": 607
-        },
-        {
-          "name": "iban",
-          "count": 3
+          "count": 610
         },
         {
           "name": "jwt",
@@ -914,7 +910,7 @@
         },
         {
           "name": "base64 à signes (+, =)",
-          "count": 560
+          "count": 563
         },
         {
           "name": "chemin",
