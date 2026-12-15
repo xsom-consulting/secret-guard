@@ -61,6 +61,12 @@ func (r *Rules) scanCommandPasswords(v *view, others []finding, findings []findi
 		return findings
 	}
 	text := v.text
+	// Porte littérale : sans l'un de ces mots, aucune commande ne peut correspondre (le motif, ancré en tête de ligne
+	// ou après un séparateur, n'a pas de littéral obligatoire que RE2 sache chercher seul).
+	if !bytes.Contains(text, []byte("mysql")) && !bytes.Contains(text, []byte("mariadb")) &&
+		!bytes.Contains(text, []byte("sshpass")) && !bytes.Contains(text, []byte("login")) {
+		return findings
+	}
 	for _, m := range commandPassword.FindAllSubmatchIndex(text, -1) {
 		kind := commandMySQL
 		switch {
