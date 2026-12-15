@@ -1079,7 +1079,9 @@ func lineWrappedBase64Views(v *view, windows *windowBudget, budget *viewBudget) 
 				if !joinedBase64Decodable(text, left+1, extendedEnd) {
 					// Écart avec Secret Guard (v0.17.0, UPSTREAM.md) : fenêtre dont le candidat ne serait pas décodé
 					// (deux mots de prose ou deux identifiants de part et d'autre du saut de ligne), ni construite
-					// ni comptée. Le saut de ligne n'est pas marqué couvert : rien d'autre ne change.
+					// ni comptée. Sa zone est marquée couverte, comme une fenêtre construite : sans cela, chaque saut
+					// de ligne suivant relirait jusqu'à 16 384 caractères (coût quadratique, relecture du 2026-12-15).
+					coveredUntil = extendedEnd
 					goto next
 				}
 				window, err := joinedWindow(v, left+1, extendedEnd, budget)
@@ -1116,6 +1118,10 @@ const maxJoinedNameCharacters = 256
 // est construite et comptée comme dans l'origine). Une fenêtre n'est faite que d'une suite de caractères base64, de sauts de ligne et
 // d'indentation, puis d'au plus deux « = » ; bornée à maxJoinedCandidateCharacters caractères.
 func joinedBase64Decodable(text []byte, start, end int) bool {
+	if isRedactLabelAt(text, start) {
+		// Nom d'un libellé de masquage : décodé et débité comme dans l'origine (forEachBase64Candidate).
+		return true
+	}
 	joined := make([]byte, 0, end-start)
 	for i := start; i < end; i++ {
 		if c := text[i]; isBase64Character(c) || c == '=' {

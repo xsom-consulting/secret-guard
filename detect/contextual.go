@@ -209,8 +209,9 @@ func (r *Rules) scanAssignmentPattern(v *view, ctx *contextualText, p *assignmen
 			continue
 		}
 		// Écart avec Secret Guard (namevalues.go, v0.17.0) : nom d'en-tête, variable courte, instruction.
-		if isHeaderName(key, value) || (parsed.kind == kindUnquoted && (isStatementValue(text, parsed.start) ||
-			isShortCodeReference(text, text[m[3]:valueSyntaxOffset], value, parsed.start, parsed.valueEnd, ctx.isBareEnvironmentAssignment(&match, lang)))) {
+		if (isHeaderName(key, value) && valueEndsExpression(text, parsed)) || (parsed.kind == kindUnquoted &&
+			(isStatementValue(text, parsed.start) || isShortCodeReference(text, m[2], text[m[3]:valueSyntaxOffset], value,
+				parsed.start, parsed.valueEnd, ctx.isBareEnvironmentAssignment(&match, lang)))) {
 			continue
 		}
 		if ctx.safeContextualValue(&match, parsed, lang) ||
@@ -799,20 +800,20 @@ func isUnquotedSubstitute(text []byte, p *parsedValue) bool {
 		return false
 	}
 	// De même après une option longue de commande (« --password=<Substitut> base ») : la valeur est le premier mot.
-	return isPlainTail(text[stop:p.valueEnd]) || ((text[stop] == ' ' || text[stop] == '\t') && followsLongOption(text, start) && isLiteralFreeTail(text[stop:p.valueEnd]))
+	return isPlainTail(text[stop:p.valueEnd]) || (followsLongOption(text, start) && isCommandArgsTail(text[stop:p.valueEnd]))
 }
 
 // isQuotedSubstituteWithPlainTail dit si une valeur entre guillemets est un Substitut (au plus précédé de son préfixe
 // public, safeLiteral) suivi, sur la ligne, d'un texte sans aucun guillemet : ce qu'écrit l'expurgation d'une
 // affectation dont seule la valeur est remplacée (SecretRange, assignmentValueRange, v0.17.0 : « password = "x" et la
-// suite »). La suite ne porte ni littéral ni mot à la forme d'un secret (isLiteralFreeTail) ; les autres familles de règles la lisent comme tout texte. Une valeur
+// suite »). La suite est de la prose (isProseTail) ; les autres familles de règles la lisent comme tout texte. Une valeur
 // fictive qui n'est pas un Substitut garde la règle de l'origine (suite d'expression : pas une valeur sûre).
 func isQuotedSubstituteWithPlainTail(text []byte, p *parsedValue) bool {
 	if p.kind != kindQuoted || !isSubstitute(jsTrim(text[p.start:p.valueEnd])) {
 		return false
 	}
 	tail := text[min(len(text), p.end+1):expressionEnd(text, p.end)]
-	return isLiteralFreeTail(tail)
+	return isProseTail(tail)
 }
 
 // isBareEnvironmentAssignment suit isBareEnvironmentAssignment de Secret Guard.

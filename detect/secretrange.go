@@ -72,9 +72,9 @@ func SecretRange(content []byte, f Finding) (int, int) {
 		start, end, ok = assignmentValueRange(span)
 		if !ok && followsLongOption(content, f.ByteStart) {
 			// Valeur d'une option longue d'une commande (« --password=<valeur> base ») : un mot de l'interpréteur.
-			// La suite, sur la même ligne, ne doit rien porter d'un secret (isLiteralFreeTail) : sinon, étendue entière.
+			// La suite, sur la même ligne, n'est faite que d'autres arguments (isCommandArgsTail) : sinon, étendue entière.
 			if word := bytes.IndexAny(span, " \t"); word > 0 && !bytes.ContainsAny(span, "\r\n") &&
-				!bytes.ContainsAny(span[:word], "\"'`") && isLiteralFreeTail(span[word:]) {
+				!bytes.ContainsAny(span[:word], "\"'`\\") && isCommandArgsTail(span[word:]) {
 				start, end, ok = 0, word, true
 			}
 		}
@@ -89,14 +89,13 @@ func SecretRange(content []byte, f Finding) (int, int) {
 // (v0.17.0). L'affectation ordinaire rend alors une étendue qui va de la valeur à la fin de l'expression
 // (hasExpressionTail) : « "x" et la suite », « x # commentaire ». La valeur seule est remplacée quand la suite ne peut
 // rien porter d'un secret :
-//   - valeur entre guillemets (« " », « ' », accent grave), fermés sur la ligne (guillemet échappé passé), suivie d'un
-//     texte sans guillemet (aucun autre littéral) ni mot à la forme d'un secret (isLiteralFreeTail) ;
+//   - valeur entre guillemets (« " », « ' », accent grave), fermés sur la ligne (guillemet échappé passé), suivie
+//     d'une suite en prose (isProseTail : une espace d'abord, puis des mots ordinaires ou un commentaire de tels mots) ;
 //   - valeur sans guillemets : premier mot, qui a la forme d'un secret (HasSecretShape), suivi d'un commentaire de
-//     fin de ligne (isPlainTail). Des mots après une valeur sans guillemets peuvent être la suite d'une phrase de
-//     passe : l'étendue entière est alors remplacée.
+//     fin de ligne en prose (isPlainTail). Des mots après une valeur sans guillemets peuvent être la suite d'une phrase
+//     de passe : l'étendue entière est alors remplacée.
 //
-// Faux sinon (span sans suite, sur plusieurs lignes, suite qui porte un guillemet ou un mot à la forme d'un secret) :
-// l'étendue entière est remplacée.
+// Faux sinon : l'étendue entière est remplacée.
 func assignmentValueRange(span []byte) (int, int, bool) {
 	if len(span) < 2 || bytes.ContainsAny(span, "\r\n") || !utf8.Valid(span) {
 		return 0, 0, false
@@ -113,7 +112,7 @@ func assignmentValueRange(span []byte) (int, int, bool) {
 				break
 			}
 		}
-		if closing < 2 || closing == len(span)-1 || !isLiteralFreeTail(span[closing+1:]) {
+		if closing < 2 || closing == len(span)-1 || !isProseTail(span[closing+1:]) {
 			return 0, 0, false
 		}
 		return 1, closing, true
@@ -145,22 +144,60 @@ func followsLongOption(content []byte, start int) bool {
 	return i == 0 || content[i-1] == ' ' || content[i-1] == '\t'
 }
 
-// isLiteralFreeTail dit si tail, ce qui suit sur sa ligne une valeur entre guillemets, ne peut rien porter d'un
-// secret : aucun guillemet (donc aucun autre littéral) et aucun mot à la forme d'un secret (HasSecretShape : une valeur
-// sans guillemets accolée à l'expression, « "x" + <jeton> », « "x" && curl -u nom:<mot de passe> »).
-func isLiteralFreeTail(tail []byte) bool {
-	return utf8.Valid(tail) && !bytes.ContainsAny(tail, "\"'`") && !HasSecretShape(tail)
+// isCommandArgsTail dit si tail, ce qui suit la valeur sans guillemets d'une option longue de commande, n'est fait que
+// d'autres arguments ordinaires, que l'interpréteur sépare de la valeur à l'espace : une espace d'abord, aucun
+// guillemet ni barre oblique inverse (espace échappée : même mot), et chaque mot ordinaire (isPlainCommandWord). Un
+// autre mot peut être un secret en argument : l'étendue entière est alors remplacée.
+func isCommandArgsTail(tail []byte) bool {
+	if len(tail) == 0 || (tail[0] != ' ' && tail[0] != '\t') || !utf8.Valid(tail) ||
+		bytes.ContainsAny(tail, "\"'`\\") {
+		return false
+	}
+	for _, word := range bytes.Fields(tail) {
+		if !isPlainCommandWord(word) {
+			return false
+		}
+	}
+	return true
+}
+
+// isPlainCommandWord dit si word est un argument ordinaire : un opérateur de l'interpréteur (« > », « | », « && »…),
+// ou des segments séparés par « - », « . », « / », « _ », « : », « = », « @ », chacun fait de chiffres seuls ou de
+// lettres prononçables (isProseWord, sans majuscule au milieu), ou de trois lettres au plus : « base », « quay.io »,
+// « f.sql », « --port=5432 ».
+// Un segment qui mêle lettres et chiffres (« tr0ub4dor ») ou imprononçable : faux.
+func isPlainCommandWord(word []byte) bool {
+	switch string(word) {
+	case ">", ">>", "<", "|", "||", "&&", "&", ";", "2>&1":
+		return true
+	}
+	segments := bytes.FieldsFunc(word, func(r rune) bool { return strings.ContainsRune("-./_:=@", r) })
+	for _, segment := range segments {
+		digits := true
+		for _, c := range segment {
+			digits = digits && isASCIIDigit(c)
+		}
+		// Lettres seules de trois au plus (« f », « sql », « io ») : extension ou abréviation.
+		short := len(segment) <= 3
+		for _, c := range segment {
+			short = short && (isASCIILower(c) || isASCIIUpper(c))
+		}
+		if !digits && !short && !isProseWord(string(segment)) {
+			return false
+		}
+	}
+	return true
 }
 
 // isPlainTail dit si rest, ce qui suit sur sa ligne une valeur sans guillemets, n'est qu'un commentaire de fin de
-// ligne (« # », « // ») sans guillemet ni mot à la forme d'un secret (il peut citer une ancienne valeur). Des mots
-// après la valeur peuvent être la suite d'une phrase de passe : faux, l'étendue entière est remplacée.
+// ligne (« # », « // ») en prose (isProseTail). Des mots après une valeur sans guillemets peuvent être la suite d'une
+// phrase de passe : faux, l'étendue entière est remplacée.
 func isPlainTail(rest []byte) bool {
-	rest = bytes.TrimLeft(rest, " \t")
-	if len(rest) == 0 || (rest[0] != '#' && !bytes.HasPrefix(rest, []byte("//"))) {
+	trimmed := bytes.TrimLeft(rest, " \t")
+	if len(trimmed) == 0 || (trimmed[0] != '#' && !bytes.HasPrefix(trimmed, []byte("//"))) {
 		return false
 	}
-	return isLiteralFreeTail(rest)
+	return isProseTail(rest)
 }
 
 // FirstLineSecretEnd rend la fin de la première ligne de l'étendue d'un constat f de content, d'une règle « motif seul » de rules

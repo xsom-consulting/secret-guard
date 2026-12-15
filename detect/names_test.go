@@ -24,7 +24,7 @@ func TestNamesAreNotSecrets(t *testing.T) {
 		"cle = lire_cle()\nheaders = {\"secret\": cle, \"id\": 3}",
 		"token = jwt.decode(x)\nif not token: raise JWTError(\"Token invalide ou expiré\")",
 		"if not secret: return None",
-		"while not password: raise ValueError(\"vide\")",
+		"while not password: raise ValueError(\"mot de passe vide\")",
 		`sha256 = "` + digest + `="`,
 		`sha256: ` + digest,
 		`"sha256": "` + digest + `"`,

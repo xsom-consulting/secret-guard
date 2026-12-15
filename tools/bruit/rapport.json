@@ -12,7 +12,7 @@
       "limit": 0,
       "files": 568,
       "incomplete": 0,
-      "findings": 501,
+      "findings": 500,
       "byRule": [
         {
           "name": "aws_arn",
@@ -28,7 +28,7 @@
         },
         {
           "name": "contextual_access_token",
-          "count": 141
+          "count": 140
         },
         {
           "name": "contextual_api_key",
@@ -86,7 +86,7 @@
         },
         {
           "name": "identifiant nu",
-          "count": 25
+          "count": 24
         },
         {
           "name": "littéral court ou banal",
@@ -532,7 +532,7 @@
       "limit": 2500,
       "files": 2500,
       "incomplete": 0,
-      "findings": 7340,
+      "findings": 7382,
       "byRule": [
         {
           "name": "anthropic_key",
@@ -564,7 +564,7 @@
         },
         {
           "name": "contextual_api_key",
-          "count": 3141
+          "count": 3154
         },
         {
           "name": "contextual_cloud_credential",
@@ -592,7 +592,7 @@
         },
         {
           "name": "high_entropy",
-          "count": 1101
+          "count": 1130
         },
         {
           "name": "iban",
@@ -654,7 +654,7 @@
         },
         {
           "name": "identifiant nu",
-          "count": 743
+          "count": 756
         },
         {
           "name": "littéral court ou banal",
@@ -708,7 +708,7 @@
         },
         {
           "name": "base64 à signes (+, =)",
-          "count": 458
+          "count": 487
         },
         {
           "name": "chemin",
@@ -948,7 +948,7 @@
       "limit": 0,
       "files": 4614,
       "incomplete": 0,
-      "findings": 766,
+      "findings": 765,
       "byRule": [
         {
           "name": "anthropic_key",
@@ -988,7 +988,7 @@
         },
         {
           "name": "contextual_generic_secret",
-          "count": 125
+          "count": 124
         },
         {
           "name": "contextual_password",
@@ -1054,7 +1054,7 @@
         },
         {
           "name": "identifiant nu",
-          "count": 53
+          "count": 52
         },
         {
           "name": "littéral court ou banal",

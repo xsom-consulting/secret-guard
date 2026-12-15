@@ -184,6 +184,27 @@ func TestBatch(t *testing.T) {
 			t.Fatalf("%+v", a)
 		}
 	})
+	t.Run("clés strictes : casse exacte, aucun doublon, id en chaîne ; lignes vides sans réponse", func(t *testing.T) {
+		input := `{"TEXT":"a"}` + "\n" + `{"text":"a","text":"b"}` + "\n" + `{"id":6,"text":"a"}` + "\n\n   \n" + demandOf("ok", "a")
+		code, out, _ := call(t, input, "--jsonl")
+		answers := decode(t, out)
+		if code != exitClean || len(answers) != 4 {
+			t.Fatalf("%d, %d réponses : %q", code, len(answers), out)
+		}
+		for i := 0; i < 3; i++ {
+			if answers[i].Failure != "bad_request" {
+				t.Fatalf("réponse %d : %+v", i, answers[i])
+			}
+		}
+		if answers[3].Failure != "none" || *answers[3].ID != "ok" {
+			t.Fatalf("%+v", answers[3])
+		}
+	})
+	t.Run("--families credentials garde les codes à usage unique", func(t *testing.T) {
+		if code, out, _ := call(t, "code de vérification : 482915\n", "--families", "credentials"); code != exitFindings || strings.Contains(out, "482915") {
+			t.Fatalf("%d %q", code, out)
+		}
+	})
 	t.Run("ligne de plus de 8 Mio : sortie 2", func(t *testing.T) {
 		if code, _, stderr := call(t, strings.Repeat("a", maxLineBytes+2), "--jsonl"); code != exitError || !strings.Contains(stderr, "8 Mio") {
 			t.Fatalf("%d %q", code, stderr)

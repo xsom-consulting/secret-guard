@@ -42,14 +42,17 @@ valeur reçoit le même numéro pendant toute l'exécution (tous les lots de --j
 
   --families all|credentials  règles appliquées : all (par défaut), toutes celles du Pack initial ; credentials, les
                               identifiants seulement (clés, jetons, mots de passe, URL à identifiants, clés privées,
-                              entropie), sans les données personnelles ni les données à contexte (IBAN, SIRET, numéro
-                              de sécurité sociale, téléphone, adresses…), qui restent alors dans le texte
+                              entropie, codes à usage unique), sans les données personnelles ni les données à
+                              contexte (IBAN, carte bancaire, SIRET, numéro de sécurité sociale, téléphone,
+                              adresses…), qui restent alors dans le texte
   --language fr|en            langue des Substituts (fr par défaut)
   --short                     forme courte des Substituts (« XSOM_MASQUE_1 », préfixe public gardé)
   --content-language <id>     identifiant de langage du contenu (« typescript », « dotenv »…), comme scan --language
   --jsonl                     mode lots : une demande JSON par ligne de l'entrée standard, {"id": "…", "text": "…"}
-                              (id facultatif, recopié ; contentLanguage facultatif), une réponse JSON par ligne de la
-                              sortie standard, dans l'ordre : {"id", "failure": "none", "text": "<texte expurgé>",
+                              (clés à la casse exacte, une fois chacune ; id facultatif, une chaîne recopiée telle
+                              quelle, qui ne doit donc rien porter de secret ; contentLanguage facultatif), une
+                              réponse JSON par demande sur la sortie standard, dans l'ordre (lignes vides ignorées :
+                              apparier par id) : {"id", "failure": "none", "text": "<texte expurgé>",
                               "substitutions": [{"ruleId", "secretType", "byteStart", "byteEnd", "ordinal",
                               "replacement"}]} ; en échec, {"id", "failure": "incomplete|residual|ordinal_refused|
                               bad_request", "reason": "<issue de l'analyse>"} sans texte. Étendues en octets du texte
@@ -73,13 +76,14 @@ const (
 // l'objet.
 const maxLineBytes = 8 << 20
 
-// credentialTypes : types de secret gardés par --families credentials (identifiants ; ni donnée personnelle, ni
-// donnée à contexte).
+// credentialTypes : types de secret gardés par --families credentials : identifiants et codes à usage unique ; ni
+// donnée personnelle (IBAN, carte et son cryptogramme, numéros d'identité), ni donnée à contexte (téléphone, adresse,
+// adresse IP, ressource cloud).
 var credentialTypes = map[pack.SecretType]bool{
 	pack.SecretTypePrivateKey: true, pack.SecretTypeProviderToken: true, pack.SecretTypeAccessToken: true,
 	pack.SecretTypeJWT: true, pack.SecretTypeDatabaseCredentials: true, pack.SecretTypeCloudCredential: true,
 	pack.SecretTypePassword: true, pack.SecretTypeAPIKey: true, pack.SecretTypeGenericSecret: true,
-	pack.SecretTypeHighEntropy: true,
+	pack.SecretTypeHighEntropy: true, pack.SecretTypeOneTimeCode: true,
 }
 
 func main() {
@@ -301,7 +305,12 @@ type answer struct {
 }
 
 // batch lit une demande par ligne et écrit une réponse par ligne, dans l'ordre. Une ligne illisible reçoit l'issue
-// bad_request et n'arrête pas le lot ; une ligne vide est ignorée.
+// bad_request et n'arrête pas le lot ; une ligne vide ou de blancs est ignorée, sans réponse : l'appelant apparie les
+// réponses par id.
+//
+// Effacement : chaque ligne lue et chaque texte expurgé sont effacés après la réponse, mais des copies du texte
+// restent hors de portée (tampon de bufio.Reader, chaîne Go de la demande décodée, tampons internes de encoding/json)
+// jusqu'au ramasse-miettes : l'effacement réduit la durée de vie des copies, il ne la borne pas.
 func batch(s *session, stdin io.Reader, stdout, stderr io.Writer) int {
 	reader := bufio.NewReaderSize(stdin, 1<<16)
 	writer := bufio.NewWriterSize(stdout, 1<<16)
@@ -353,16 +362,48 @@ func readLine(reader *bufio.Reader) (line []byte, tooLong bool, err error) {
 
 func trimSpace(line []byte) []byte { return bytes.TrimLeft(line, " \t\r") }
 
+// demandKeys : clés admises d'une demande, à la casse près (le décodeur JSON de Go, lui, ignore la casse).
+var demandKeys = map[string]bool{"id": true, "text": true, "contentLanguage": true}
+
+// strictKeys dit si line est un seul objet JSON dont chaque clé est dans demandKeys, écrite à la casse près et une
+// seule fois (le décodeur de Go garderait la dernière d'un doublon).
+func strictKeys(line []byte) bool {
+	var fields map[string]json.RawMessage
+	decoder := json.NewDecoder(bytes.NewReader(line))
+	if decoder.Decode(&fields) != nil || fields == nil {
+		return false
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return false
+	}
+	tokens := json.NewDecoder(bytes.NewReader(line))
+	if _, err := tokens.Token(); err != nil {
+		return false
+	}
+	seen := map[string]bool{}
+	for tokens.More() {
+		key, err := tokens.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || !demandKeys[name] || seen[name] {
+			return false
+		}
+		seen[name] = true
+		var skip json.RawMessage
+		if tokens.Decode(&skip) != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // answer expurge le texte d'une demande.
 func (s *session) answer(line []byte) answer {
 	var d demand
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
-	if trimmed := trimSpace(line); trimmed[0] != '{' || decoder.Decode(&d) != nil || d.Text == nil {
-		return answer{ID: d.ID, Failure: "bad_request"}
-	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return answer{ID: d.ID, Failure: "bad_request"}
+	if !strictKeys(line) || decoder.Decode(&d) != nil || d.Text == nil {
+		// L'id n'est recopié que d'une demande lisible : jamais celui d'une demande refusée.
+		return answer{Failure: "bad_request"}
 	}
 	content := []byte(*d.Text)
 	defer clear(content)
