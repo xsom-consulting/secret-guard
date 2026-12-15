@@ -72,7 +72,9 @@ func SecretRange(content []byte, f Finding) (int, int) {
 		start, end, ok = assignmentValueRange(span)
 		if !ok && followsLongOption(content, f.ByteStart) {
 			// Valeur d'une option longue d'une commande (« --password=<valeur> base ») : un mot de l'interpréteur.
-			if word := bytes.IndexAny(span, " \t"); word > 0 && !bytes.ContainsAny(span[:word], "\"'`\r\n") {
+			// La suite, sur la même ligne, ne doit rien porter d'un secret (isLiteralFreeTail) : sinon, étendue entière.
+			if word := bytes.IndexAny(span, " \t"); word > 0 && !bytes.ContainsAny(span, "\r\n") &&
+				!bytes.ContainsAny(span[:word], "\"'`") && isLiteralFreeTail(span[word:]) {
 				start, end, ok = 0, word, true
 			}
 		}

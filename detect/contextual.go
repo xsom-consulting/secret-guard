@@ -208,6 +208,11 @@ func (r *Rules) scanAssignmentPattern(v *view, ctx *contextualText, p *assignmen
 		if p.valueShape && !indirectValueShape(v, parsed) {
 			continue
 		}
+		// Écart avec Secret Guard (namevalues.go, v0.17.0) : nom d'en-tête, variable courte, instruction.
+		if isHeaderName(value) || (parsed.kind == kindUnquoted && (isStatementValue(text, parsed.start) ||
+			isShortCodeReference(text, text[m[3]:valueSyntaxOffset], value, parsed.valueEnd, ctx.isBareEnvironmentAssignment(&match, lang)))) {
+			continue
+		}
 		if ctx.safeContextualValue(&match, parsed, lang) ||
 			isJSONSchemaTypeDescriptor(parsed, value, lang) ||
 			ctx.isSymbolicEnumValue(&match, key, parsed, value) ||
@@ -794,7 +799,7 @@ func isUnquotedSubstitute(text []byte, p *parsedValue) bool {
 		return false
 	}
 	// De même après une option longue de commande (« --password=<Substitut> base ») : la valeur est le premier mot.
-	return isPlainTail(text[stop:p.valueEnd]) || ((text[stop] == ' ' || text[stop] == '\t') && followsLongOption(text, start))
+	return isPlainTail(text[stop:p.valueEnd]) || ((text[stop] == ' ' || text[stop] == '\t') && followsLongOption(text, start) && isLiteralFreeTail(text[stop:p.valueEnd]))
 }
 
 // isQuotedSubstituteWithPlainTail dit si une valeur entre guillemets est un Substitut (au plus précédé de son préfixe

@@ -38,6 +38,8 @@ func TestCommandPasswordOptions(t *testing.T) {
 		{"docker login -u jean -p " + p + " registre.exemple.fr", "docker login -u jean -p █ registre.exemple.fr"},
 		{"echo ok && docker login --username jean --password \"" + p + "\"", "echo ok && docker login --username jean --password \"█\""},
 		{"podman login --password=" + p + " quay.io", "podman login --password=█ quay.io"},
+		// La suite porte une valeur à la forme d'un secret : étendue entière, rien n'est laissé au hasard.
+		{"mysqldump --password=" + p + " " + p + "Z9 base", "mysqldump --password=█"},
 		{"$ sshpass -p " + p + " ssh hote\nligne suivante", "$ sshpass -p █ ssh hote\nligne suivante"},
 	}
 	for _, c := range cases {
