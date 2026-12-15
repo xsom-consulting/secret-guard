@@ -1110,7 +1110,8 @@ func lineWrappedBase64Views(v *view, windows *windowBudget, budget *viewBudget) 
 const maxJoinedNameCharacters = 256
 
 // joinedBase64Decodable dit si la fenêtre text[start:end], une fois ses sauts de ligne et leur indentation retirés,
-// porte un candidat que forEachBase64Candidate décoderait : 20 caractères au moins, et pas la forme d'un nom
+// porte un candidat que forEachBase64Candidate décoderait : 20 caractères au moins, forme plausible
+// (isPlausibleBase64Payload), et pas la forme d'un nom
 // (isNameCandidate) de maxJoinedNameCharacters caractères au plus (deux mots, deux identifiants ; au-delà, la fenêtre
 // est construite et comptée comme dans l'origine). Une fenêtre n'est faite que d'une suite de caractères base64, de sauts de ligne et
 // d'indentation, puis d'au plus deux « = » ; bornée à maxJoinedCandidateCharacters caractères.
@@ -1125,5 +1126,12 @@ func joinedBase64Decodable(text []byte, start, end int) bool {
 	if len(bytes.TrimRight(joined, "=")) < minBase64CandidateLength {
 		return false
 	}
-	return len(joined) > maxJoinedNameCharacters || !isNameCandidate(string(joined))
+	value := string(joined)
+	// Candidat qui ne serait pas décodé (forEachBase64Candidate) : moins de quatre symboles distincts (une ligne de
+	// « / » ou de « = » d'un commentaire), alphabet mêlé, longueur impossible ; ou nom.
+	// Au-delà de maxBase64CandidateLength, la fenêtre porte plusieurs candidats, jugés chacun : construite.
+	if len(joined) <= maxBase64CandidateLength && !isPlausibleBase64Payload(value) {
+		return false
+	}
+	return len(joined) > maxJoinedNameCharacters || !isNameCandidate(value)
 }

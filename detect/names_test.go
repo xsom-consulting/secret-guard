@@ -57,3 +57,24 @@ func TestNamesAreNotSecrets(t *testing.T) {
 		}
 	}
 }
+
+// TestUUIDTailIsNotIBAN : la fin d'un UUID en minuscules suivie d'un mot (« …-ce423e96401a dur=… ») a la forme d'un IBAN
+// d'un pays inconnu, et sa clé de contrôle tombe juste une fois sur 97 : relevé sur des journaux le 2026-12-15.
+func TestUUIDTailIsNotIBAN(t *testing.T) {
+	rules := loadInitialRules(t)
+	for _, content := range []string{
+		"req=9f7a8543-ff6b-2b4a-77cf-ce423e96401a dur=363ms",
+		"req=b812ef21-7c65-1c91-6fad-fa782dac6546 dur=719ms",
+		"req=0473f480-2df7-ef85-6c28-ef70e39635eb dur=92ms",
+	} {
+		if got := maskFindings(t, rules, content); got != content {
+			t.Errorf("%q : constat inattendu, %q", content, got)
+		}
+	}
+	// Un IBAN d'un pays connu reste trouvé, en minuscules comme en majuscules (exemple public de l'ISO 13616).
+	for _, content := range []string{"IBAN FR76 3000 6000 0112 3456 7890 189", "iban fr7630006000011234567890189"} {
+		if got := maskFindings(t, rules, content); got == content {
+			t.Errorf("%q : IBAN non trouvé", content)
+		}
+	}
+}

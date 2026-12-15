@@ -1343,7 +1343,9 @@ inchangé** (`TestParity`, `TestRedactParity`, `TestCustomRedactParity`).
   lignes jointes sur de la prose et du code aux lignes coupées (605 Kio). Un candidat refusé au décodage dont les octets
   n'ont rien d'un texte (moins de 75 % d'octets imprimables, `isBinaryBase64`) n'est plus débité ; une fenêtre jointe
   dont le candidat a la forme d'un nom (`isNameCandidate`, 256 caractères au plus) ou fait moins de 20 caractères n'est
-  plus construite ni comptée. Les budgets ne changent pas, et tout ce qui est décodé en texte, donc analysé de nouveau,
+  plus construite ni comptée, ni une fenêtre qui ne tient qu'en un candidat jamais décodé (moins de quatre symboles
+  distincts : lignes de « //////// » d'un commentaire, relevé sur un fichier source de zod de 160 Ko). Les budgets ne
+  changent pas, et tout ce qui est décodé en texte, donc analysé de nouveau,
   reste débité : 129 charges décodées en texte, ou 129 charges coupées par un saut de ligne, rendent toujours l'analyse
   incomplète (`TestOrdinaryTextKeepsBudgets`). Écart avec l'origine : un candidat refusé dont les octets sont presque du
   texte reste débité (`upstream/scan.test.ts > … > charges rejected Base64 candidates`, inchangé).
@@ -1364,6 +1366,8 @@ inchangé** (`TestParity`, `TestRedactParity`, `TestCustomRedactParity`).
   variable de trois lettres au plus dont le nom sert ailleurs, instruction après le « : » d'une ligne de bloc Python,
   empreinte nommée comme telle (dernier mot du nom, longueur et alphabet d'une empreinte, aucun mot de secret dans le
   nom).
+- **IBAN d'un pays inconnu** (`isValidIBAN`) : admis seulement écrit en majuscules ; la fin d'un UUID en minuscules
+  suivie d'un mot (« ce423e96401a dur ») passait la clé de contrôle une fois sur 97 (journaux, 2026-12-15).
 - **Valeur seule** (`detect.SecretRange`, `assignmentValueRange`) : voir README, « Expurgation ». Le Substitut posé
   ainsi est reconnu à la nouvelle analyse (`isQuotedSubstituteWithPlainTail`, `isUnquotedSubstitute`).
 

@@ -138,7 +138,13 @@ func isValidIBAN(value string) bool {
 	if check := int(iban[2]-'0')*10 + int(iban[3]-'0'); check < 2 || check > 98 {
 		return false
 	}
-	if want, known := ibanLengths[string(iban[:2])]; known && want != n {
+	want, known := ibanLengths[string(iban[:2])]
+	if known && want != n {
+		return false
+	}
+	// Écart ajouté en v0.17.0 : un pays absent de ibanLengths n'est admis qu'écrit en majuscules. La fin d'un UUID en
+	// minuscules suivie d'un mot (« ce423e96401a dur ») a cette forme, et sa clé tombe juste une fois sur 97.
+	if !known && (isLowerASCIILetter(value[0]) || isLowerASCIILetter(value[1])) {
 		return false
 	}
 	remainder := 0
@@ -608,3 +614,5 @@ func isValidRIB(value string) bool {
 	rest := (89*digitsValue(c[:5]) + 15*digitsValue(c[5:10]) + 3*digitsValue(account)) % 97
 	return 97-rest == digitsValue(c[21:])
 }
+
+func isLowerASCIILetter(c byte) bool { return c >= 'a' && c <= 'z' }

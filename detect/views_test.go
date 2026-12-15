@@ -411,7 +411,10 @@ func TestReviewFixes(t *testing.T) {
 			want [][3]int // longueur, début, fin dans la source
 		}{
 			{"x " + strings.Repeat("A", 20000) + "\n" + strings.Repeat("B", 20000) + " ", nil},
-			{"x " + strings.Repeat("A", 10000) + "\n" + strings.Repeat("B", 10000) + "\n" + strings.Repeat("C", 100) + "==", [][3]int{{16384, 2, 16387}, {10102, 10003, 20106}}},
+			{"x " + strings.Repeat("ABCD", 2500) + "\n" + strings.Repeat("EFGH", 2500) + "\n" + strings.Repeat("IJKL", 25) + "==", [][3]int{{16384, 2, 16387}, {10102, 10003, 20106}}},
+			// Écart avec Secret Guard (v0.17.0) : une fenêtre d'au plus trois symboles distincts ne serait jamais décodée
+			// (isPlausibleBase64Payload) ; elle n'est ni construite ni comptée.
+			{"x " + strings.Repeat("A", 10000) + "\n" + strings.Repeat("B", 10000) + "\n" + strings.Repeat("C", 100) + "==", nil},
 			{"x AAAAAAA\nBBBBBBBB ", nil},
 			// Écart avec Secret Guard (v0.17.0) : 16 caractères joints ne font pas un candidat (20 au moins), ni deux
 			// mots un candidat à décoder ; la fenêtre n'est ni construite ni comptée.

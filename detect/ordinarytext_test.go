@@ -49,6 +49,13 @@ func TestOrdinaryTextStaysComplete(t *testing.T) {
 			}
 			return b.String()
 		},
+		"code aux lignes de commentaire en barres obliques": func() string {
+			var b strings.Builder
+			for i := 0; i < 150; i++ {
+				fmt.Fprintf(&b, "%s\n%s\n// Section %d\nexport const valeur%d = %d;\n\n", strings.Repeat("/", 80), strings.Repeat("/", 80), i, i, i)
+			}
+			return b.String()
+		},
 		"605 Kio de prose et de code aux lignes coupées": func() string {
 			unit := "La configuration est lue au démarrage puis la connexion\nprochaine attend les requêtes des clients distants.\n\n" +
 				"```go\nfunc lastSearchKind(prefixInterval int) int {\n\treturn assignmentPattern\n\t\t+ lineStartCache\n}\n```\n\n"
