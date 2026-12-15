@@ -166,44 +166,72 @@ func commandPasswordSpan(text []byte, start, end int) (int, int, bool) {
 }
 
 // isSecretShapedName dit si name, écrit après un « $ », est un mot de passe qui commence par « $ » plutôt qu'un nom de
-// variable. Un nom de variable à chiffres est fait de mots (« k8sV1Beta2 », « md5Sha1Sum », « oauth2Token ») ; une
-// valeur tirée au hasard mêle les casses entre ses chiffres (« aB3xK9mQ2pL7 »). Vrai si name n'est fait que de lettres
-// et de chiffres, sur 8 caractères au moins, avec des chiffres en deux endroits au moins, et si deux au moins de ses
-// suites de lettres, toutes de 3 lettres au plus, ne sont pas des mots (ni minuscules, ni majuscules, ni majuscule
-// initiale). Un mot de passe fait de mots et de chiffres (« tr0ngPassw0rd ») reste lu comme une référence : prix
-// accepté pour ne prendre aucun nom de variable.
+// variable. Le nom est découpé en morceaux : suites de chiffres, mots en minuscules, mots à majuscule initiale, sigles
+// en majuscules. Un nom de variable est fait de mots (« dbPassword », « k8sV1Beta2 », « md5Sha1Sum ») ; une valeur
+// tirée au hasard, de lettres isolées et de paires (« aB3xK9mQ2pL7 », « Xq7Lm2Pz9Wr4 »). Vrai si name n'est fait que de
+// lettres et de chiffres, sur 8 caractères au moins, mêle minuscules et majuscules, et si plus de la moitié de ses
+// lettres sont dans des morceaux qui ne sont pas des mots : une lettre seule, une majuscule suivie d'une seule
+// minuscule, ou un morceau imprononçable (pronounceable) ; et si le modèle de nom ne le reconnaît pas (wordGap). Sigle et nom à soulignés (« PGPASSWORD », « DB_PASSWORD ») : jamais (le « _ » n'est pas admis, un sigle
+// est un mot).
 func isSecretShapedName(name []byte) bool {
 	if len(name) < 8 {
 		return false
 	}
-	digitRuns, odd := 0, 0
+	var lower, upper bool
+	letters, odd := 0, 0
 	for i := 0; i < len(name); {
 		c := name[i]
+		start := i
 		switch {
 		case isASCIIDigit(c):
-			digitRuns++
 			for i < len(name) && isASCIIDigit(name[i]) {
 				i++
 			}
-		case isASCIILower(c) || isASCIIUpper(c):
-			start := i
-			for i < len(name) && (isASCIILower(name[i]) || isASCIIUpper(name[i])) {
+			continue
+		case isASCIIUpper(c) && i+1 < len(name) && isASCIILower(name[i+1]):
+			i++
+			for i < len(name) && isASCIILower(name[i]) {
 				i++
 			}
-			segment := name[start:i]
-			if len(segment) > 3 {
-				return false
+			upper, lower = true, true
+		case isASCIIUpper(c):
+			for i < len(name) && isASCIIUpper(name[i]) && !(i+1 < len(name) && isASCIILower(name[i+1]) && i > start) {
+				i++
 			}
-			upperAfterFirst := false
-			for _, l := range segment[1:] {
-				upperAfterFirst = upperAfterFirst || isASCIIUpper(l)
+			upper = true
+		case isASCIILower(c):
+			for i < len(name) && isASCIILower(name[i]) {
+				i++
 			}
-			if upperAfterFirst && !isSingleCaseWord(segment) {
-				odd++
-			}
+			lower = true
 		default:
 			return false
 		}
+		size := i - start
+		letters += size
+		if size == 1 || (size == 2 && isASCIIUpper(name[start]) && !isASCIIUpper(name[start+1])) || !pronounceable(name[start:i]) {
+			odd += size
+		}
 	}
-	return digitRuns >= 2 && odd >= 2
+	if !lower || !upper || 2*odd <= letters {
+		return false
+	}
+	// Un nom fait de sigles et de mots abrégés (« tlsCrtPath ») a peu de voyelles mais le modèle de nom le reconnaît.
+	_, isName := wordGap(name, false)
+	return !isName
+}
+
+// pronounceable dit si word, mot de lettres, a une voyelle (« y » compris) et moins de quatre consonnes de suite.
+func pronounceable(word []byte) bool {
+	vowel, run := false, 0
+	for _, c := range word {
+		if bytes.IndexByte([]byte("aeiouyAEIOUY"), c) >= 0 {
+			vowel, run = true, 0
+			continue
+		}
+		if run++; run >= 4 {
+			return false
+		}
+	}
+	return vowel
 }

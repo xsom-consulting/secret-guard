@@ -19,12 +19,12 @@ func TestNamesAreNotSecrets(t *testing.T) {
 		`token: "Content-Type"`,
 		`API_KEY_HEADER = "X-Api-Key"`,
 		`auth_token_header: "x-auth-token"`,
-		`secret = cle`,
-		`password = cle`,
-		`headers = {"secret": cle, "id": 3}`,
+		"cle = lire_cle()\nsecret = cle",
+		"cle = lire_cle()\npassword = cle",
+		"cle = lire_cle()\nheaders = {\"secret\": cle, \"id\": 3}",
 		"token = jwt.decode(x)\nif not token: raise JWTError(\"Token invalide ou expiré\")",
 		"if not secret: return None",
-		"password: raise ValueError(\"vide\")",
+		"while not password: raise ValueError(\"vide\")",
 		`sha256 = "` + digest + `="`,
 		`sha256: ` + digest,
 		`"sha256": "` + digest + `"`,
@@ -42,6 +42,11 @@ func TestNamesAreNotSecrets(t *testing.T) {
 		{`password = ` + value, `password = █`},
 		{`token: "Bearer ` + value + `"`, `token: "Bearer █"`},
 		{"password=adm\n", "password=█\n"},
+		{`password = cle`, `password = █`},                               // nom utilisé nulle part ailleurs : valeur
+		{`API_KEY = "X-Api-Key"`, `API_KEY = "█"`},                       // la clé ne dit pas « header »
+		{"[base]\npassword: return", "[base]\npassword: █"},              // aucune ligne de bloc
+		{`hmac_key_sha256 = "` + digest + `="`, `hmac_key_sha256 = "█"`}, // le nom dit un secret
+		{`sha256_secret = "` + digest + `="`, `sha256_secret = "█"`},     // le dernier mot n'est pas une empreinte
 		{`DB_PASSWORD=cle`, `DB_PASSWORD=█`},
 		{`secret_key: ` + value, `secret_key: █`},
 		{`sha256 = "` + value + value + `"`, `sha256 = "` + value + value + `"`}, // longueur d'aucune empreinte : hors règle d'entropie ici aussi

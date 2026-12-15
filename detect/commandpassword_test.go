@@ -103,6 +103,7 @@ func TestDollarPasswordIsNotAReference(t *testing.T) {
 		{`password='` + p + `'`, `password='█'`},
 		{`mot de passe : "` + p + `"`, `mot de passe : "█"`},
 		{`export DB_PASSWORD="` + p + `!"`, `export DB_PASSWORD="█"`},
+		{`password: "$Xq7Lm2Pz9Wr4"`, `password: "█"`},
 	}
 	for _, c := range cases {
 		if got := maskFindings(t, rules, c.content); got != c.want {
@@ -115,6 +116,7 @@ func TestDollarPasswordIsNotAReference(t *testing.T) {
 		`export DB_PASSWORD="$K8S_SECRET_DB1"`, `password='$sha256Sum'`, `mot de passe : "$motDePasse1"`, `password: "$1"`,
 		`PASSWORD="$PGPASSWORD!"`, `password: "$base64Value"`, `password: "$s3BucketV2Name"`, `password: "$k8sV1Beta2"`,
 		`password: "$ipv4Addr2"`, `password: "$md5Sha1Sum"`, `password: "$utf8ToUtf16"`, `password: "$oauth2ClientV1"`,
+		`password: "$pgsqlHost"`, `password: "$tlsCrtPath"`, `password: "$getXYZValue"`, `password: "$gpt4oMini"`,
 	} {
 		if got := maskFindings(t, rules, content); got != content {
 			t.Errorf("%q : constat inattendu, %q", content, got)

@@ -209,8 +209,8 @@ func (r *Rules) scanAssignmentPattern(v *view, ctx *contextualText, p *assignmen
 			continue
 		}
 		// Écart avec Secret Guard (namevalues.go, v0.17.0) : nom d'en-tête, variable courte, instruction.
-		if isHeaderName(value) || (parsed.kind == kindUnquoted && (isStatementValue(text, parsed.start) ||
-			isShortCodeReference(text, text[m[3]:valueSyntaxOffset], value, parsed.valueEnd, ctx.isBareEnvironmentAssignment(&match, lang)))) {
+		if isHeaderName(key, value) || (parsed.kind == kindUnquoted && (isStatementValue(text, parsed.start) ||
+			isShortCodeReference(text, text[m[3]:valueSyntaxOffset], value, parsed.start, parsed.valueEnd, ctx.isBareEnvironmentAssignment(&match, lang)))) {
 			continue
 		}
 		if ctx.safeContextualValue(&match, parsed, lang) ||
