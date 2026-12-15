@@ -27,6 +27,8 @@ import (
 //     ligne BEGIN ;
 //   - affectation dont la valeur est suivie d'un texte sur la même ligne (assignmentValueRange, v0.17.0) : la
 //     valeur seule, quand la suite ne peut rien porter d'un secret ;
+//   - valeur sans guillemets d'une option longue de commande (« --password=<valeur> base », v0.17.0) : son premier
+//     mot ;
 //   - tout autre constat : l'étendue entière.
 //
 // Une étendue dont la forme n'est pas exactement celle de sa règle (étendue née de la fusion de plusieurs règles, ou
@@ -56,6 +58,9 @@ func SecretRange(content []byte, f Finding) (int, int) {
 		if !ok {
 			start, end, ok = brokenURLPasswordRange(span)
 		}
+		if !ok {
+			start, end, ok = slashPasswordRange(span)
+		}
 	case ruleCLIBasicAuth:
 		start, end, ok = basicAuthPasswordRange(span)
 	case rulePrivateKeyComplete:
@@ -65,6 +70,12 @@ func SecretRange(content []byte, f Finding) (int, int) {
 	}
 	if (!ok || end <= start) && !isCustomFinding(f) {
 		start, end, ok = assignmentValueRange(span)
+		if !ok && followsLongOption(content, f.ByteStart) {
+			// Valeur d'une option longue d'une commande (« --password=<valeur> base ») : un mot de l'interpréteur.
+			if word := bytes.IndexAny(span, " \t"); word > 0 && !bytes.ContainsAny(span[:word], "\"'`\r\n") {
+				start, end, ok = 0, word, true
+			}
+		}
 	}
 	if !ok || end <= start {
 		return f.ByteStart, f.ByteEnd
@@ -113,6 +124,23 @@ func assignmentValueRange(span []byte) (int, int, bool) {
 		return 0, 0, false
 	}
 	return 0, first, true
+}
+
+// followsLongOption dit si la position start de content suit le nom d'une option longue de commande et son « = »
+// (« --password= », « --api-key= ») : la valeur d'une telle option, sans guillemets, finit à la première espace.
+func followsLongOption(content []byte, start int) bool {
+	if start < 4 || content[start-1] != '=' {
+		return false
+	}
+	i := start - 1
+	for i > 0 && (isASCIIAlphanumeric(content[i-1]) || content[i-1] == '-') && start-i <= 64 {
+		i--
+	}
+	name := content[i : start-1]
+	if len(name) < 3 || name[0] != '-' || name[1] != '-' || !isASCIILower(name[2]) && !isASCIIUpper(name[2]) {
+		return false
+	}
+	return i == 0 || content[i-1] == ' ' || content[i-1] == '\t'
 }
 
 // isLiteralFreeTail dit si tail, ce qui suit sur sa ligne une valeur entre guillemets, ne peut rien porter d'un

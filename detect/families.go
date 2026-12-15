@@ -328,10 +328,14 @@ func (r *Rules) scanCredentialURLs(v *view) []finding {
 		if !ok || password == "" {
 			// URL abîmée (« schéma://utilisateur:< motdepasse@hôte ») : morceaux recollés (urlrepair.go).
 			end, _, _, repaired, found := brokenCredentialURL(text, m[0], m[0]+len(candidate))
-			if !found {
+			if found {
+				candidate, password, pos = text[m[0]:end], repaired, end
+			} else if start, stop, slashed := slashPasswordRange(candidate); slashed {
+				// Écart avec Secret Guard (v0.17.0) : mot de passe qui contient « / » (urlrepair.go).
+				password = string(candidate[start:stop])
+			} else {
 				continue
 			}
-			candidate, password, pos = text[m[0]:end], repaired, end
 		}
 		if decoded, ok := decodeURIComponent(password); ok {
 			password = decoded

@@ -790,7 +790,11 @@ func isUnquotedSubstitute(text []byte, p *parsedValue) bool {
 	// Substitut complet suivi d'un commentaire de fin de ligne (isPlainTail, v0.17.0) : ce qu'écrit l'expurgation
 	// d'une valeur sans guillemets dont seule la valeur est remplacée (« password = x # commentaire »).
 	stop, ok := substituteAt(text, start)
-	return ok && stop < p.valueEnd && isPlainTail(text[stop:p.valueEnd])
+	if !ok || stop >= p.valueEnd {
+		return false
+	}
+	// De même après une option longue de commande (« --password=<Substitut> base ») : la valeur est le premier mot.
+	return isPlainTail(text[stop:p.valueEnd]) || ((text[stop] == ' ' || text[stop] == '\t') && followsLongOption(text, start))
 }
 
 // isQuotedSubstituteWithPlainTail dit si une valeur entre guillemets est un Substitut (au plus précédé de son préfixe

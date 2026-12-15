@@ -25,6 +25,8 @@
 //     minuscules, majuscules (lettres de toute écriture, par leur casse : « Réinitialisé » n'en a que deux), chiffres et
 //     autres caractères (symboles, ponctuation, lettres sans casse) ; ni valeur fictive, ni Substitut, ni référence de
 //     code ou d'environnement, ni substitution de commande, ni « ${ », « $( », « {{ », « % … % », ni adresse « :// ».
+//   - Valeur tout en lettres (v0.17.0) : après « : » ou « = » seulement, 10 à 64 lettres ASCII qui n'ont rien d'un mot
+//     (isRandomLetters : « mot de passe : obligatoire » n'est pas lu).
 //   - Complément, facultatif (v0.10.3) : entre l'indice et la valeur, un complément qui commence par une préposition
 //     (« de », « du », « des », « d' », « pour », « sur », « à », « au », « aux », « chez » ; « for », « of », « on »,
 //     « to », « at ») et compte au plus cinq mots de lettres, chiffres, « _ », « - », « . » ou apostrophe, sur la même
@@ -84,7 +86,7 @@ func (r *Rules) scanPasswordPhrases(v *view, assignment []finding, findings []fi
 		}
 		findings = append(findings, f)
 	}
-	return findings
+	return r.scanCommandPasswords(v, assignment, findings)
 }
 
 // overlapsAny dit si f chevauche l'un des constats (étendues de la source).
@@ -296,10 +298,68 @@ func phraseValueSpan(text []byte, i, hintStart int) (int, int, bool) {
 		// « valeur » : espace avant le guillemet fermant, mot suivant hors de la valeur.
 		end = trimRightPhraseSpaces(text, start, end)
 	}
-	if !passwordPhraseShape(text[start:end]) || isSubstituteFragment(text, start, end) {
+	if isSubstituteFragment(text, start, end) {
+		return 0, 0, false
+	}
+	if !passwordPhraseShape(text[start:end]) && !(followsPhraseSign(text, i) && isRandomLetters(text[start:end])) {
 		return 0, 0, false
 	}
 	return start, end, true
+}
+
+// followsPhraseSign dit si la valeur lue en i suit « : » ou « = » (espaces de la ligne passées).
+func followsPhraseSign(text []byte, i int) bool {
+	for i > 0 && (text[i-1] == ' ' || text[i-1] == '\t') {
+		i--
+	}
+	return i > 0 && (text[i-1] == ':' || text[i-1] == '=')
+}
+
+// Bornes d'un mot de passe tout en lettres (isRandomLetters), en octets.
+const (
+	randomLettersMin = 10
+	randomLettersMax = 64
+)
+
+// isRandomLetters dit si value, annoncée par un indice suivi de « : » ou « = », est un mot de passe tout en lettres
+// (v0.17.0 ; relevé le 2026-12-14 : « mot de passe : <douze minuscules> » passait sans constat, faute de trois classes
+// de caractères). Un mot de la langue suit souvent une telle annonce (« mot de passe : obligatoire ») : la valeur doit
+// n'avoir rien d'un mot. Elle est faite de 10 à 64 lettres ASCII, le modèle de nom la juge plus coûteuse qu'un tirage
+// au hasard (wordGap : sous son plancher), et elle n'est pas prononçable : cinq consonnes de suite, ou une voyelle sur
+// cinq lettres au plus. Mesure (dictionnaire anglais et mots sans accent des documents du dépôt, 23 714 mots de 10
+// lettres ou plus) : 0,3 % ont cette forme, des mots rares ; deux tiers des tirages de 10 minuscules l'ont.
+func isRandomLetters(value []byte) bool {
+	if len(value) < randomLettersMin || len(value) > randomLettersMax {
+		return false
+	}
+	run, longest, vowels := 0, 0, 0
+	for _, c := range value {
+		switch {
+		case !isASCIILower(c) && !isASCIIUpper(c):
+			return false
+		case bytes.IndexByte([]byte("aeiouyAEIOUY"), c) >= 0:
+			vowels++
+			run = 0
+		default:
+			run++
+			longest = max(longest, run)
+		}
+	}
+	if longest < 5 && vowels*5 > len(value) {
+		return false
+	}
+	// Suite de l'alphabet (« abcdefghijklmn ») : un exemple, pas un mot de passe.
+	consecutive := 0
+	for i := 1; i < len(value); i++ {
+		if value[i] == value[i-1]+1 {
+			consecutive++
+		}
+	}
+	if 2*consecutive >= len(value) {
+		return false
+	}
+	_, name := wordGap(value, false)
+	return !name && !safeLiteral(value)
 }
 
 // lineQuoteLookBehind borne la lecture de la ligne avant l'indice (coût linéaire même pour une ligne d'indices).
