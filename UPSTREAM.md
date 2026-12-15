@@ -1330,3 +1330,46 @@ hasard passe pour un nom avec une probabilité d'au plus 2^-4 (inégalité de Ma
 
 Corpus de parité (299 constats `high_entropy`), `TestNoiseEntropyCorpus`, `TestComparisonBetterleaks` : inchangés. Banc de
 bruit et corpus tenu à l'écart : [docs/bench.md](docs/bench.md).
+
+## Texte ordinaire et expurgation avant indexation (v0.17.0)
+
+Relevé du 2026-12-14 (Secret Guard v0.16.1 comme moteur de l'expurgation des transcriptions de sessions avant leur
+indexation, outil `memoire-sessions`) : analyses incomplètes sur du texte ordinaire, six formes de mot de passe
+manquées, six étendues sur des noms, texte perdu après une valeur. Écarts d'analyse ajoutés ; **corpus de parité
+inchangé** (`TestParity`, `TestRedactParity`, `TestCustomRedactParity`).
+
+- **Budgets** (`detect/encoding.go`, `detect/views.go`). Le budget de 128 décodages se vidait sur un journal
+  d'identifiants de requête et d'UUID (300 lignes, 12,6 Ko : 129 décodages, aucun texte), celui de 128 fenêtres de
+  lignes jointes sur de la prose et du code aux lignes coupées (605 Kio). Un candidat refusé au décodage dont les octets
+  n'ont rien d'un texte (moins de 75 % d'octets imprimables, `isBinaryBase64`) n'est plus débité ; une fenêtre jointe
+  dont le candidat a la forme d'un nom (`isNameCandidate`, 256 caractères au plus) ou fait moins de 20 caractères n'est
+  plus construite ni comptée. Les budgets ne changent pas, et tout ce qui est décodé en texte, donc analysé de nouveau,
+  reste débité : 129 charges décodées en texte, ou 129 charges coupées par un saut de ligne, rendent toujours l'analyse
+  incomplète (`TestOrdinaryTextKeepsBudgets`). Écart avec l'origine : un candidat refusé dont les octets sont presque du
+  texte reste débité (`upstream/scan.test.ts > … > charges rejected Base64 candidates`, inchangé).
+- **Mot de passe en option d'une commande** (`detect/commandpassword.go`) : `mysql -p<valeur>`, `--password=<valeur>`,
+  `sshpass -p <valeur>`, `docker|podman|nerdctl|buildah login -p <valeur>`, commande en tête de ligne ou après un
+  séparateur ; `-p` seul de mysql, références, substitutions et valeurs fictives écartés.
+- **Mot de passe d'URL qui contient « / »** (`slashPasswordRange`, `detect/urlrepair.go`) : l'URL est refusée par la
+  norme (la barre clôt l'autorité) ; le mot de passe est lu s'il a trois classes de caractères et qu'un hôte valide suit
+  le « @ ».
+- **Mot de passe qui commence par « $ »** (`isSecretShapedName`) : une valeur faite surtout de lettres isolées, de paires
+  et de morceaux imprononçables, que le modèle de nom ne reconnaît pas, n'est plus une référence de variable. Mesure :
+  aucun des 46 noms de variables essayés (`k8sV1Beta2`, `md5Sha1Sum`, `tlsCrtPath`…), 70 à 78 % des tirages de 8 à 16
+  caractères alphanumériques.
+- **Mot de passe tout en lettres** (`isRandomLetters`) : après `mot de passe :` ou `=`, 10 à 64 lettres imprononçables
+  que le modèle de nom juge aléatoires. 0,3 % des mots de 10 lettres ou plus d'un dictionnaire anglais et des documents
+  du dépôt ont cette forme ; deux tiers des tirages de 10 minuscules.
+- **Noms pris pour des valeurs** (`detect/namevalues.go`) : nom d'en-tête HTTP (`"Authorization": "Content-Type"`),
+  variable de trois lettres au plus dont le nom sert ailleurs, instruction après le « : » d'une ligne de bloc Python,
+  empreinte nommée comme telle (dernier mot du nom, longueur et alphabet d'une empreinte, aucun mot de secret dans le
+  nom).
+- **Valeur seule** (`detect.SecretRange`, `assignmentValueRange`) : voir README, « Expurgation ». Le Substitut posé
+  ainsi est reconnu à la nouvelle analyse (`isQuotedSubstituteWithPlainTail`, `isUnquotedSubstitute`).
+
+**Banc de bruit** (`tools/bruit`, rapport réécrit le 2026-12-15) : les 20 fichiers que la v0.16.1 rendait incomplets
+sont analysés (1 702 constats) ; ailleurs, 1 constat de plus et 63 de moins, tous des noms de variables. Un fichier
+reste incomplet (gitleaks, `cmd/generate/config/rules/jwt.go` : des dizaines de JWT décodés en texte).
+
+**Vitesse** (`BenchmarkScan`, 64 et 256 Kio, huit passes alternées avec la v0.16.1 sur la même machine, chargée) :
+aucun écart significatif (−5 % à +4 %, p > 0,19).
