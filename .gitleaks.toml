@@ -27,17 +27,17 @@ description = "Bruit des règles de fournisseurs : formes de jeton à un seul ca
 paths = ['''^vectors/noise-providers\.json$''']
 
 [[allowlists]]
-description = "Valeur synthétique d'un essai de SecretRange, publiée dans l'historique (commit ac4f367) et écrite depuis par morceaux ; ce seul fichier, cette seule règle, cette seule correspondance entière."
+description = "Valeur synthétique d'un essai de SecretRange, publiée dans l'historique (commits ac4f367 et 2551f49) et écrite depuis par morceaux ; ces seuls commits, cette seule règle, cette seule correspondance entière."
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^detect/secretrange_test\.go$''']
+commits = ['ac4f36752535556a8ba659a7f409d313d11a3cd9', '2551f4922e7d89051c98052596af11a00d5e122a']
 regexTarget = "match"
 regexes = ['''^token = "abcDEF123456ghiJKL"$''']
 
 [[allowlists]]
-description = "Substitut court d'un essai de la commande d'expurgation (XSOM_MASQUE_1, pas une clé), publié dans l'historique (commit ac4f367) et écrit depuis par morceaux ; ce seul fichier, cette seule règle, cette seule correspondance entière."
+description = "Substitut court d'un essai de la commande d'expurgation (XSOM_MASQUE_1, pas une clé), publié dans l'historique (commits ac4f367 et 2551f49) et écrit depuis par morceaux ; ces seuls commits, cette seule règle, cette seule correspondance entière."
 targetRules = ["generic-api-key"]
 condition = "AND"
-paths = ['''^expurgation/cmd/secret-guard-expurgate/main_test\.go$''']
+commits = ['ac4f36752535556a8ba659a7f409d313d11a3cd9', '2551f4922e7d89051c98052596af11a00d5e122a']
 regexTarget = "match"
 regexes = ['''^TOKEN=ghp_XSOM_MASQUE_1"$''']
