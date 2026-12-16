@@ -433,10 +433,14 @@ const REDACT_VECTORS = 'vectors/redact.json';
  * (tests : provider-rules.test.ts).
  */
 const OTHER_EXEMPTED = [REDACT_VECTORS, 'vectors/comparison/betterleaks.json', 'vectors/noise-providers.json'];
-/** Valeurs synthétiques d'essai publiées dans l'historique (v0.17.0, commit ac4f367), exemptées une par une. */
+/**
+ * Valeurs synthétiques d'essai publiées dans l'historique (v0.17.0), exemptées une par une dans les seuls commits qui
+ * les portent d'un seul tenant. Écrites ici par morceaux, comme dans les fichiers d'essai, pour ne pas en ajouter.
+ */
+const HISTORY_COMMITS = ['ac4f36752535556a8ba659a7f409d313d11a3cd9', '2551f4922e7d89051c98052596af11a00d5e122a'];
 const HISTORY_EXCEPTIONS = [
-  { path: 'detect/secretrange_test.go', match: 'token = "abcDEF123456ghiJKL"' },
-  { path: 'expurgation/cmd/secret-guard-expurgate/main_test.go', match: 'TOKEN=ghp_XSOM_MASQUE_1"' },
+  { path: 'detect/secretrange_test.go', match: 'token = "abcDEF' + '123456ghiJKL"' },
+  { path: 'expurgation/cmd/secret-guard-expurgate/main_test.go', match: 'TOKEN=ghp_' + 'XSOM_MASQUE_1"' },
 ] as const;
 
 describe('recherche de secrets', () => {
@@ -492,8 +496,8 @@ describe('recherche de secrets', () => {
   });
 
   // Valeurs synthétiques d'essai publiées dans l'historique (v0.17.0) : une exception par valeur, limitée à son fichier,
-  // à une règle et à la correspondance entière ; le fichier tel qu'il est aujourd'hui ne la porte plus d'un seul tenant.
-  it('les exceptions d’historique visent chacune une valeur synthétique entière, dans un seul fichier, pour une seule règle', () => {
+  // à ses commits, à une règle et à la correspondance entière ; le fichier tel qu'il est aujourd'hui ne la porte plus d'un seul tenant.
+  it('les exceptions d’historique visent chacune une valeur synthétique entière, dans ses seuls commits, pour une seule règle', () => {
     const scoped = allowlists.filter((allowlist) => allowlist['targetRules'] !== undefined).slice(1);
     expect(scoped).toHaveLength(HISTORY_EXCEPTIONS.length);
     scoped.forEach((allowlist, index) => {
@@ -503,7 +507,7 @@ describe('recherche de secrets', () => {
       expect(criteria).toEqual({
         targetRules: ['generic-api-key'],
         condition: 'AND',
-        paths: [`^${path.replaceAll('.', '\\.')}$`],
+        commits: HISTORY_COMMITS,
         regexTarget: 'match',
         regexes: [`^${match}$`],
       });
