@@ -301,7 +301,7 @@ func phraseValueSpan(text []byte, i, hintStart int) (int, int, bool) {
 	if isSubstituteFragment(text, start, end) {
 		return 0, 0, false
 	}
-	if !passwordPhraseShape(text[start:end]) && !(followsPhraseSign(text, i) && isRandomLetters(text[start:end])) {
+	if !passwordPhraseShape(text[start:end]) && (!followsPhraseSign(text, i) || !isRandomLetters(text[start:end])) {
 		return 0, 0, false
 	}
 	return start, end, true

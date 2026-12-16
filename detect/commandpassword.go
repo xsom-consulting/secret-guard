@@ -201,7 +201,7 @@ func isSecretShapedName(name []byte) bool {
 			}
 			upper, lower = true, true
 		case isASCIIUpper(c):
-			for i < len(name) && isASCIIUpper(name[i]) && !(i+1 < len(name) && isASCIILower(name[i+1]) && i > start) {
+			for i < len(name) && isASCIIUpper(name[i]) && (i+1 >= len(name) || !isASCIILower(name[i+1]) || i <= start) {
 				i++
 			}
 			upper = true

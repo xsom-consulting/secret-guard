@@ -56,7 +56,7 @@ func TestSecretRangeValueOnly(t *testing.T) {
 		{`password = ` + value + ` # commentaire`, `password = █ # commentaire`},
 		{`password = ` + value + ` // commentaire`, `password = █ // commentaire`},
 		{`api_key="` + stripe + `" et encore du texte`, `api_key="█" et encore du texte`},
-		{`le token = "abcDEF123456ghiJKL" puis la suite`, `le token = "█" puis la suite`},
+		{`le token = "abcDEF` + `123456ghiJKL" puis la suite`, `le token = "█" puis la suite`},
 		// La suite porte un autre littéral, ou n'est pas faite de mots : étendue entière, rien n'est laissé au hasard.
 		{`password = "` + value + `" + "` + value + `x"`, `password = █`},
 		{`password = "` + value + `" && envoie ` + value + `Z9`, `password = █`},

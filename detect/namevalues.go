@@ -90,7 +90,7 @@ func isShortCodeReference(text []byte, keyStart int, separator, value []byte, va
 	lineStart := bytes.LastIndexByte(text[:keyStart], '\n') + 1
 	dictionary := (keyStart > 0 && (text[keyStart-1] == '"' || text[keyStart-1] == '\'')) ||
 		bytes.ContainsAny(text[lineStart:keyStart], "({")
-	if !restOfLineIsStructure(text, valueEnd) && !(dictionary && nextKeyAfterComma.Match(text[valueEnd:])) {
+	if !restOfLineIsStructure(text, valueEnd) && (!dictionary || !nextKeyAfterComma.Match(text[valueEnd:])) {
 		return false
 	}
 	return dictionary || (bytes.ContainsAny(separator, " \t") && bytes.IndexByte(separator, '=') >= 0)

@@ -214,7 +214,7 @@ func TestBatch(t *testing.T) {
 		line, _ := json.Marshal(map[string]string{"text": "TOKEN=" + testToken, "contentLanguage": "dotenv"})
 		code, out, _ := call(t, string(line), "--jsonl", "--short")
 		answers := decode(t, out)
-		if code != exitClean || len(answers) != 1 || answers[0].ID != nil || *answers[0].Text != "TOKEN=ghp_XSOM_MASQUE_1" {
+		if code != exitClean || len(answers) != 1 || answers[0].ID != nil || *answers[0].Text != "TOKEN=ghp_"+"XSOM_MASQUE_1" {
 			t.Fatalf("%d %q", code, out)
 		}
 	})
