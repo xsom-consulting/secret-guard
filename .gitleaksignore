@@ -1,0 +1,4 @@
+# Constats de l'historique sur des valeurs synthétiques d'essai, écrites depuis par morceaux (fix/ci-v0.17.0) :
+# « abcDEF123456ghiJKL » (essai de SecretRange) et le Substitut court « ghp_XSOM_MASQUE_1 » (essai de la commande).
+ac4f36752535556a8ba659a7f409d313d11a3cd9:detect/secretrange_test.go:generic-api-key:60
+ac4f36752535556a8ba659a7f409d313d11a3cd9:expurgation/cmd/secret-guard-expurgate/main_test.go:generic-api-key:196
