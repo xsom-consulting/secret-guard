@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"math"
 	"math/big"
 	"strings"
 
@@ -62,7 +63,7 @@ var generators = []generator{
 	{pack.FamilyCredentialURL, prefixed("DATABASE_URL=postgres://app:", "", alphanumeric, 18, "@db.interne.example:5432/app")},
 	{pack.FamilyContextualAssignment, prefixed("pass"+"word = \"", "", passwordSet, 18, "\"")},
 	{pack.FamilyContextualAssignment, prefixed("\"api_"+"key\": \"", "", alphanumeric, 32, "\"")},
-	{pack.FamilyEntropy, prefixed("ref ", "", base64Std, 40, "")},
+	{pack.FamilyEntropy, entropyCandidate("ref ", base64Std, 40)},
 }
 
 // randomString tire n caractères de alphabet, sans biais.
@@ -89,6 +90,51 @@ func prefixed(before, prefix, alphabet string, n int, after string) func() (synt
 		value := prefix + body
 		return synthetic{line: before + value + after, start: len(before), end: len(before) + len(value)}, nil
 	}
+}
+
+// drawnEntropyMin : entropie de Shannon au moins, en bits par caractère, d'une valeur tirée par entropyCandidate. Le
+// moteur ne signale une suite qu'à partir de 4,3 bits (hasStrongEntropy) ; la marge est celle des essais du moteur.
+const drawnEntropyMin = 4.5
+
+// entropyDrawsMax : tirages au plus d'entropyCandidate avant de renoncer (une source épuisée ou figée).
+const entropyDrawsMax = 1000
+
+// entropyCandidate : before, puis n caractères de alphabet, tirés à nouveau tant que la valeur a l'une des deux formes
+// que le moteur écarte de l'entropie par construction, et qui ne mesurent donc rien du rappel :
+//   - une barre oblique en tête : la suite a la forme d'un chemin absolu (rePathLike, parité avec Secret Guard) dès
+//     qu'elle ne porte pas de « + », soit une valeur en base64 sur 120 environ ;
+//   - une entropie de Shannon trop basse : sous 4,3 bits (hasStrongEntropy), une suite n'est pas signalée, soit 3
+//     valeurs sur 10 000 environ ; le tirage exige drawnEntropyMin, avec la marge des essais du moteur.
+//
+// Mesure du 16 décembre 2026, 20 000 tirages : 159 valeurs non retrouvées, toutes de l'une de ces deux formes.
+// TestGeneratorsAreDetected échouait alors une fois sur cinq.
+func entropyCandidate(before, alphabet string, n int) func() (synthetic, error) {
+	return func() (synthetic, error) {
+		for range entropyDrawsMax {
+			value, err := randomString(alphabet, n)
+			if err != nil {
+				return synthetic{}, err
+			}
+			if !strings.HasPrefix(value, "/") && shannonBits(value) >= drawnEntropyMin {
+				return synthetic{line: before + value, start: len(before), end: len(before) + len(value)}, nil
+			}
+		}
+		return synthetic{}, fmt.Errorf("aucun tirage d'entropie suffisante en %d essais", entropyDrawsMax)
+	}
+}
+
+// shannonBits rend l'entropie de Shannon de value, en bits par caractère.
+func shannonBits(value string) float64 {
+	counts := map[rune]int{}
+	for _, c := range value {
+		counts[c]++
+	}
+	bits := 0.0
+	for _, count := range counts {
+		p := float64(count) / float64(len(value))
+		bits -= p * math.Log2(p)
+	}
+	return bits
 }
 
 // ibanLine : IBAN français à clé valide (ISO 13616, modulo 97), écrit par groupes de quatre.

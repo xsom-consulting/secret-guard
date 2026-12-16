@@ -7,8 +7,10 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	mathrand "math/rand/v2"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 // hashHex : empreinte hexadécimale de 32 chiffres, calculée à l'exécution (forme d'une clé hexadécimale réelle, et non
@@ -182,6 +184,7 @@ func TestEntropyIgnoresNames(t *testing.T) {
 
 func TestEntropyKeepsTokensBesideNames(t *testing.T) {
 	rules := loadInitialRules(t)
+	random := mathrand.New(mathrand.NewPCG(16, 12))
 	for i := 0; i < 20; i++ {
 		token := randomToken(t, 40)
 		hex := strings.Repeat("0123456789abcdef", 3)[:40]
@@ -192,10 +195,10 @@ func TestEntropyKeepsTokensBesideNames(t *testing.T) {
 			"hexadécimal de 40 dans un chemin":           "secrets/" + hex + "/" + token,
 			"jeton après un identifiant généré":          "SubscriptionOverviewLinesElemCurrencyEUR_" + token,
 			"jeton devant un identifiant généré":         token + "_TestFR16LoopbackListenerIsExclusive",
-			"clé hexadécimale de 32 après un identifiant généré": strongBeside(t, "",
+			"clé hexadécimale de 32 après un identifiant généré": strongBeside(t, random, "",
 				"SubscriptionOverviewLinesElemVerificationsElem_", "0123456789abcdef", 32),
-			"clé hexadécimale de 40 après un nom": strongBeside(t, "", "BillingWebhookConfigurationItem_", "0123456789abcdef", 40),
-			"jeton de minuscules et chiffres dans un chemin d'URL": strongBeside(t, "https://exemple.",
+			"clé hexadécimale de 40 après un nom": strongBeside(t, random, "", "BillingWebhookConfigurationItem_", "0123456789abcdef", 40),
+			"jeton de minuscules et chiffres dans un chemin d'URL": strongBeside(t, random, "https://exemple.",
 				"fr/Users/My-Docs_2/", "abcdefghijklmnopqrstuvwxyz0123456789", 20),
 		} {
 			if n := entropyFindings(t, rules, content); n == 0 {
@@ -218,12 +221,27 @@ func randomFrom(t *testing.T, alphabet string, n int) string {
 	return string(raw)
 }
 
-// strongBeside rend lead + prefix + n caractères tirés dans alphabet, au premier tirage où prefix suivi du tirage (le
-// candidat d'entropie) atteint le seuil de Shannon de l'entropie : l'essai porte sur le score de mot, pas sur ce seuil.
-func strongBeside(t *testing.T, lead, prefix, alphabet string, n int) string {
+// strongBeside rend lead + prefix + n caractères tirés dans alphabet par random, au premier tirage qui mêle lettres et
+// chiffres et où prefix suivi du tirage (le candidat d'entropie) atteint le seuil de Shannon de l'entropie : l'essai
+// porte sur le score de mot, pas sur ce seuil. Un tirage de lettres seules a la forme d'un mot long de nom de dossier
+// (isLongNameWord), que le moteur écarte par construction.
+//
+// Tirages à graine fixe : le score de mot laisse passer, par construction, une petite part des jetons accolés à un nom
+// (de l'ordre de 1 sur 10 000 pour 20 minuscules et chiffres après « fr/Users/My-Docs_2/ »), part que bornent
+// TestEntropyNameRarelyMatchesTokens et TestEntropyNameRarelyMatchesLetters. Tirés au hasard à chaque passe, ces jetons
+// faisaient échouer TestEntropyKeepsTokensBesideNames une fois sur cent environ (mesure du 16 décembre 2026 : 4 jetons
+// manqués sur 30 000 tirages de chaque forme, plus les tirages de lettres seules) ; à graine fixe, l'essai rejoue
+// toujours les mêmes jetons.
+func strongBeside(t *testing.T, random *mathrand.Rand, lead, prefix, alphabet string, n int) string {
 	t.Helper()
 	for range 1000 {
-		if candidate := prefix + randomFrom(t, alphabet, n); shannonBits(candidate) >= drawnEntropyMin {
+		raw := make([]byte, n)
+		for i := range raw {
+			raw[i] = alphabet[random.IntN(len(alphabet))]
+		}
+		drawn := string(raw)
+		mixed := strings.ContainsAny(drawn, "0123456789") && strings.IndexFunc(drawn, unicode.IsLetter) >= 0
+		if candidate := prefix + drawn; mixed && shannonBits(candidate) >= drawnEntropyMin {
 			return lead + candidate
 		}
 	}
