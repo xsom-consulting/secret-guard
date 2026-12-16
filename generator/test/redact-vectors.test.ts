@@ -190,7 +190,8 @@ describe('recherche de secrets des vecteurs du masquage', () => {
   it('vectors/redact.json est exempté par un chemin exact ; vectors/decision.json reste analysé', () => {
     const config = parseToml(readFileSync(new URL('../../.gitleaks.toml', import.meta.url), 'utf8')) as Record<string, unknown>;
     const patterns = ((config['allowlists'] ?? []) as Record<string, unknown>[])
-      .flatMap((allowlist) => allowlist['paths'] as string[])
+      // Une exception sans chemin (rattachée à des commits) n'exempte aucun fichier.
+      .flatMap((allowlist) => (allowlist['paths'] as string[] | undefined) ?? [])
       .map((source) => new RegExp(source));
     const exempted = (path: string): boolean => patterns.some((pattern) => pattern.test(path));
     expect(exempted('vectors/redact.json')).toBe(true);
