@@ -433,6 +433,11 @@ const REDACT_VECTORS = 'vectors/redact.json';
  * (tests : provider-rules.test.ts).
  */
 const OTHER_EXEMPTED = [REDACT_VECTORS, 'vectors/comparison/betterleaks.json', 'vectors/noise-providers.json'];
+/** Valeurs synthétiques d'essai publiées dans l'historique (v0.17.0, commit ac4f367), exemptées une par une. */
+const HISTORY_EXCEPTIONS = [
+  { path: 'detect/secretrange_test.go', match: 'token = "abcDEF123456ghiJKL"' },
+  { path: 'expurgation/cmd/secret-guard-expurgate/main_test.go', match: 'TOKEN=ghp_XSOM_MASQUE_1"' },
+] as const;
 
 describe('recherche de secrets', () => {
   const config = parseToml(read(new URL('.gitleaks.toml', REPOSITORY))) as Record<string, unknown>;
@@ -471,7 +476,7 @@ describe('recherche de secrets', () => {
   // manifeste reste. Elle vise un seul fichier, une seule règle et une seule empreinte SHA-256 entière.
   it('la seule exception BMad reconnaît une seule empreinte, dans son manifeste et pour une seule règle', () => {
     const scoped = allowlists.filter((allowlist) => allowlist['targetRules'] !== undefined);
-    expect(scoped).toHaveLength(1);
+    expect(scoped).toHaveLength(1 + HISTORY_EXCEPTIONS.length);
     const { description, regexes, ...criteria } = scoped[0]!;
     expect(typeof description).toBe('string');
     expect(criteria).toEqual({
@@ -484,6 +489,26 @@ describe('recherche de secrets', () => {
     expect((regexes as string[])[0]).toMatch(/^\^key-screens\\\.md","[0-9a-f]{64}"\$$/);
     const tracked = execFileSync('git', ['ls-files', '-z', '--', '_bmad'], { cwd: REPOSITORY, encoding: 'utf8' });
     expect(tracked).toBe('');
+  });
+
+  // Valeurs synthétiques d'essai publiées dans l'historique (v0.17.0) : une exception par valeur, limitée à son fichier,
+  // à une règle et à la correspondance entière ; le fichier tel qu'il est aujourd'hui ne la porte plus d'un seul tenant.
+  it('les exceptions d’historique visent chacune une valeur synthétique entière, dans un seul fichier, pour une seule règle', () => {
+    const scoped = allowlists.filter((allowlist) => allowlist['targetRules'] !== undefined).slice(1);
+    expect(scoped).toHaveLength(HISTORY_EXCEPTIONS.length);
+    scoped.forEach((allowlist, index) => {
+      const { path, match } = HISTORY_EXCEPTIONS[index]!;
+      const { description, ...criteria } = allowlist;
+      expect(typeof description).toBe('string');
+      expect(criteria).toEqual({
+        targetRules: ['generic-api-key'],
+        condition: 'AND',
+        paths: [`^${path.replaceAll('.', '\\.')}$`],
+        regexTarget: 'match',
+        regexes: [`^${match}$`],
+      });
+      expect(read(new URL(path, REPOSITORY))).not.toContain(match);
+    });
   });
 
   it('aucun fichier .gitleaksignore : pas d’empreinte ignorée hors des exceptions de chemin', () => {
