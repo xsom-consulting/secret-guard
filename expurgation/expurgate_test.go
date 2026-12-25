@@ -355,7 +355,7 @@ func swapExpurgateScan(scan func([]byte, *detect.Rules, detect.Options, *detect.
 func TestExpurgateResidualLadder(t *testing.T) {
 	rules := loadInitialRules(t)
 	content := []byte("a b\nkey " + syntheticGitHubToken() + " suite\nfin")
-	t.Run("résidu : élargi au jeton, puis à la ligne, puis échec ; chaque copie expurgée effacée", func(t *testing.T) {
+	t.Run("résidu permanent : sa seule étendue, puis sa ligne, puis tout le texte, puis échec ; chaque copie expurgée effacée", func(t *testing.T) {
 		var seen [][]byte
 		calls := 0
 		defer swapExpurgateScan(func(c []byte, r *detect.Rules, o detect.Options, k *detect.FingerprintKey) detect.Result {
@@ -368,7 +368,7 @@ func TestExpurgateResidualLadder(t *testing.T) {
 			return detect.Result{Complete: true, Failure: detect.FailureNone, Findings: []detect.Finding{{RuleID: "r", SecretType: "s", ByteStart: 4, ByteEnd: 7}}}
 		})()
 		text, subs, result := ExpurgateAndRescan(content, rules, nil, Options{}, fixedOrdinal(1))
-		if text != nil || subs != nil || result.Failure != detect.SanitizeResidual || len(seen) != 3 {
+		if text != nil || subs != nil || result.Failure != detect.SanitizeResidual || len(seen) != 4 {
 			t.Fatalf("%v %+v, %d analyses", text != nil, result, len(seen))
 		}
 		for i, c := range seen {
