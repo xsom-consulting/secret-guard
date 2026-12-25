@@ -269,7 +269,13 @@ func joinedContinuation(rest []byte) ([]byte, bool) {
 	var out []byte
 	for i := 0; i < len(rest); {
 		if rest[i] == '\r' || rest[i] == '\n' {
-			i = skipLineWrap(rest, i)
+			next := skipLineWrap(rest, i)
+			if next == i {
+				// Retour chariot seul (barre de progression d'un terminal) : aucune vue jointe ne le retire. Sans ce
+				// refus, la boucle ne finissait pas.
+				return nil, false
+			}
+			i = next
 			continue
 		}
 		if !isFixedTokenCharacter(rest[i]) {
