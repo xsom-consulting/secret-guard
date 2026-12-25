@@ -123,16 +123,27 @@ func Expurgate(content []byte, result detect.Result, ordinal func(detect.Finding
 // expurgateScan est l'analyse d'ExpurgateAndRescan ; couture de test (résultat construit, panne).
 var expurgateScan = detect.ScanWith
 
-// widenings est l'échelle des résidus d'ExpurgateAndRescan : élargissement au jeton, puis à la ligne.
-var widenings = []func(content []byte, start, end int) (int, int){widenToToken, widenToLine}
+// maxExpurgatePasses borne les textes expurgés qu'analyse ExpurgateAndRescan ; au-delà, l'expurgation échoue
+// (detect.SanitizeResidual). Une expurgation ordinaire n'en demande qu'un ; une liste de valeurs d'un même contexte, un
+// par valeur que ce contexte atteint.
+const maxExpurgatePasses = 12
 
 // ExpurgateAndRescan analyse content (avec l'Empreinte locale de chaque constat si key n'est pas nil), l'expurge
 // (Expurgate, Substituts dans la langue options.SubstituteLanguage : vide ou detect.SubstituteFrench,
 // français ; detect.SubstituteEnglish, anglais ; toute autre valeur fait échouer l'expurgation,
-// detect.SanitizeIncomplete), puis analyse le texte expurgé avec les mêmes règles, clé et options (detect.ScanWith). S'il reste un constat (résidu), son
-// étendue, ramenée au texte d'origine, est élargie au jeton qui la contient (suite de caractères sans espace), puis, au
-// tour suivant, à sa ligne, et remplacée en entier ; un résidu après l'élargissement à la ligne fait échouer
-// l'expurgation (detect.SanitizeResidual).
+// detect.SanitizeIncomplete), puis analyse le texte expurgé avec les mêmes règles, clé et options (detect.ScanWith). Tant
+// qu'il reste un constat (résidu), une étendue de plus est remplacée et le nouveau texte est analysé à son tour
+// (residueZones) :
+//
+//   - résidu qui ne touche aucun Substitut : constat que le remplacement d'un autre a révélé (une règle à proximité ne
+//     rend que la première valeur qui suit son contexte). Sa partie secrète est remplacée, comme celle d'un constat de
+//     l'entrée ;
+//   - résidu qui touche un Substitut : l'étendue remplacée ne suffisait pas. Elle est élargie au jeton (suite de
+//     caractères sans espace), puis, si le résidu revient, à la ligne, puis aux lignes voisines, une de chaque côté, puis
+//     deux, quatre… Chaque endroit du texte a son propre élargissement.
+//
+// L'expurgation échoue (detect.SanitizeResidual) quand plus rien ne peut être élargi, ou après maxExpurgatePasses
+// textes.
 //
 // Avant ce remplacement, un constat d'une règle « motif seul » dont l'étendue prend, par la vue jointe des jetons
 // coupés, le premier mot de la ligne suivante est ramené à sa première ligne quand elle est à elle seule une valeur de
@@ -174,9 +185,9 @@ func ExpurgateAndRescan(content []byte, rules *detect.Rules, key *detect.Fingerp
 	if len(initial.Findings) == 0 {
 		return append([]byte{}, content...), []Substitution{}, detect.SanitizeResult{Failure: detect.SanitizeNone, Initial: initial, Final: initial}
 	}
-	var widened []detect.Finding
-	for step := 0; ; step++ {
-		text, substitutions, spans, err := expurgate(content, initial.Findings, widened, rules, key, ordinal, options.SubstituteLanguage, options.SubstituteShort)
+	var zones []residueZone
+	for pass := 1; ; pass++ {
+		text, substitutions, spans, err := expurgate(content, initial.Findings, zones, rules, key, ordinal, options.SubstituteLanguage, options.SubstituteShort)
 		if err != nil {
 			failure := detect.SanitizeIncomplete
 			if errors.Is(err, ErrOrdinal) {
@@ -186,31 +197,106 @@ func ExpurgateAndRescan(content []byte, rules *detect.Rules, key *detect.Fingerp
 		}
 		final := analyze(text)
 		failure := sanitizeFailure(final)
-		switch {
-		case failure == detect.SanitizeNone:
+		if failure == detect.SanitizeNone {
 			return text, substitutions, detect.SanitizeResult{Failure: detect.SanitizeNone, Initial: initial, Final: final}
-		case failure != detect.SanitizeResidual || step == len(widenings):
-			clear(text)
-			return nil, nil, detect.SanitizeResult{Failure: failure, Initial: initial, Final: final}
+		}
+		advanced := false
+		if failure == detect.SanitizeResidual && pass < maxExpurgatePasses {
+			zones, advanced = residueZones(content, text, final.Findings, spans, zones, rules)
 		}
 		clear(text)
-		for _, r := range final.Findings {
-			start, end := originalRange(spans, r.ByteStart, r.ByteEnd)
-			start, end = widenings[step](content, start, end)
-			w := detect.Finding{
-				RuleID: r.RuleID, SecretType: r.SecretType, Encoding: r.Encoding, Score: r.Score, Level: r.Level,
-				ByteStart: start, ByteEnd: end,
-			}
-			widened = append(widened, w)
+		if !advanced {
+			return nil, nil, detect.SanitizeResult{Failure: failure, Initial: initial, Final: final}
 		}
 	}
 }
 
-// expurgate est l'expurgation d'Expurgate et d'ExpurgateAndRescan : constats rétrécis à leur partie secrète (puis, avec
-// rules, à leur première ligne quand elle est à elle seule un secret de leur règle : Rules.FirstLineSecretEnd), étendues
-// élargies (widened) gardées entières, fusion, Empreintes locales (substitutionFingerprint), numéros, puis texte écrit
-// dans un seul tableau à sa taille exacte.
-func expurgate(content []byte, findings, widened []detect.Finding, rules *detect.Rules, key *detect.FingerprintKey, ordinal func(detect.Finding) (int, bool), language detect.SubstituteLanguage, short bool) ([]byte, []Substitution, []expurgatedSpan, error) {
+// residueZone est une étendue de l'entrée remplacée en entier à cause d'un résidu, avec la règle de ce résidu. steps
+// compte ses élargissements (widen) : 0 pour la partie secrète d'un constat révélé.
+type residueZone struct {
+	finding detect.Finding
+	steps   int
+}
+
+// residueZones ajoute à zones, pour chaque résidu de text (texte expurgé de content, Substituts spans), l'étendue de
+// content à remplacer au tour suivant (règles : ExpurgateAndRescan). Faux si aucune n'ajoute rien à ce qui est déjà
+// remplacé : le tour suivant rendrait le même texte.
+func residueZones(content, text []byte, residues []detect.Finding, spans []expurgatedSpan, zones []residueZone, rules *detect.Rules) ([]residueZone, bool) {
+	advanced := false
+	// Étendues des tours précédents seulement : deux résidus d'un même tour ne s'élargissent pas l'un l'autre.
+	known := zones
+	for _, r := range residues {
+		add := func(start, end, steps int) {
+			zones = append(zones, residueZone{steps: steps, finding: detect.Finding{
+				RuleID: r.RuleID, SecretType: r.SecretType, Encoding: r.Encoding, Score: r.Score, Level: r.Level,
+				ByteStart: start, ByteEnd: end,
+			}})
+			advanced = true
+		}
+		if !touchesSubstitute(spans, r.ByteStart, r.ByteEnd) {
+			if start, end := replacedPart(text, r, rules); start < end {
+				start, end = originalRange(spans, start, end)
+				add(start, end, 0)
+				continue
+			}
+		}
+		start, end := originalRange(spans, r.ByteStart, r.ByteEnd)
+		steps := 0
+		for _, z := range known {
+			if z.finding.ByteStart <= end && start <= z.finding.ByteEnd {
+				steps = max(steps, z.steps)
+			}
+		}
+		for {
+			steps++
+			start, end = widen(content, start, end, steps)
+			if !isReplaced(spans, start, end) {
+				add(start, end, steps)
+				break
+			}
+			if start == 0 && end == len(content) {
+				break
+			}
+		}
+	}
+	return zones, advanced
+}
+
+// touchesSubstitute dit si [start, end), en octets du texte expurgé, chevauche un Substitut posé ou s'y colle.
+func touchesSubstitute(spans []expurgatedSpan, start, end int) bool {
+	for _, s := range spans {
+		if start <= s.outEnd && s.outStart <= end {
+			return true
+		}
+	}
+	return false
+}
+
+// isReplaced dit si [start, end), en octets de l'entrée, est tout entier dans une étendue déjà remplacée.
+func isReplaced(spans []expurgatedSpan, start, end int) bool {
+	for _, s := range spans {
+		if s.origStart <= start && end <= s.origEnd {
+			return true
+		}
+	}
+	return false
+}
+
+// replacedPart rend l'étendue que remplace un Substitut pour le constat f de content : sa partie secrète
+// (detect.SecretRange), puis, avec rules, sa première ligne quand elle est à elle seule un secret de la règle
+// (Rules.FirstLineSecretEnd).
+func replacedPart(content []byte, f detect.Finding, rules *detect.Rules) (int, int) {
+	f.ByteStart, f.ByteEnd = detect.SecretRange(content, f)
+	if end, ok := rules.FirstLineSecretEnd(content, f); ok {
+		f.ByteEnd = end
+	}
+	return f.ByteStart, f.ByteEnd
+}
+
+// expurgate est l'expurgation d'Expurgate et d'ExpurgateAndRescan : constats rétrécis à leur partie secrète (replacedPart),
+// étendues des résidus (zones) gardées entières, fusion, Empreintes locales (substitutionFingerprint), numéros, puis
+// texte écrit dans un seul tableau à sa taille exacte.
+func expurgate(content []byte, findings []detect.Finding, zones []residueZone, rules *detect.Rules, key *detect.FingerprintKey, ordinal func(detect.Finding) (int, bool), language detect.SubstituteLanguage, short bool) ([]byte, []Substitution, []expurgatedSpan, error) {
 	write := substituteText
 	if short {
 		write = substituteShortText
@@ -218,7 +304,7 @@ func expurgate(content []byte, findings, widened []detect.Finding, rules *detect
 	if !utf8.Valid(content) {
 		return nil, nil, nil, ErrEncoding
 	}
-	targets := make([]detect.Finding, 0, len(findings)+len(widened))
+	targets := make([]detect.Finding, 0, len(findings)+len(zones))
 	for _, f := range findings {
 		if !validExpurgateSpan(content, f) {
 			return nil, nil, nil, ErrSpan
@@ -226,19 +312,14 @@ func expurgate(content []byte, findings, widened []detect.Finding, rules *detect
 		if f.ByteEnd == f.ByteStart {
 			continue
 		}
-		f.ByteStart, f.ByteEnd = detect.SecretRange(content, f)
-		if end, ok := rules.FirstLineSecretEnd(content, f); ok {
-			f.ByteEnd = end
-		}
+		f.ByteStart, f.ByteEnd = replacedPart(content, f, rules)
 		targets = append(targets, f)
 	}
-	for _, f := range widened {
-		if !validExpurgateSpan(content, f) {
+	for _, z := range zones {
+		if !validExpurgateSpan(content, z.finding) {
 			return nil, nil, nil, ErrSpan
 		}
-		if f.ByteEnd > f.ByteStart {
-			targets = append(targets, f)
-		}
+		targets = append(targets, z.finding)
 	}
 	merged := mergeExpurgateTargets(targets)
 	if key != nil && !key.Usable() {
@@ -450,4 +531,32 @@ func widenToLine(content []byte, start, end int) (int, int) {
 		lineEnd--
 	}
 	return start, lineEnd
+}
+
+// widen élargit [start, end) de content selon le nombre de ses élargissements : au jeton (1), à la ligne (2), puis à la
+// ligne et à ses voisines, une de chaque côté (3), puis deux, quatre…
+func widen(content []byte, start, end, steps int) (int, int) {
+	if steps <= 1 {
+		return widenToToken(content, start, end)
+	}
+	start, end = widenToLine(content, start, end)
+	if steps == 2 {
+		return start, end
+	}
+	for range 1 << min(steps-3, 30) {
+		if start == 0 && end == len(content) {
+			break
+		}
+		if start > 0 {
+			start, _ = widenToLine(content, start-1, start-1)
+		}
+		if end < len(content) {
+			// end est sur la fin de ligne (CR facultatif, puis LF) : la suivante commence après elle.
+			for content[end] != '\n' {
+				end++
+			}
+			_, end = widenToLine(content, end+1, end+1)
+		}
+	}
+	return start, end
 }
