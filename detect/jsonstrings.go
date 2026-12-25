@@ -19,7 +19,7 @@
 // précède « : », « , », « } », « ] » ou la fin du texte, et tout ce qu'ils encadrent est permis par JSON (échappements
 // valides, aucun caractère de contrôle). Hors d'une telle chaîne, « \n » reste deux caractères : ils peuvent
 // appartenir à une valeur. L'appelant peut couper un long texte en fenêtres : la chaîne que coupe le début ou la fin du
-// texte est reconnue au guillemet qui reste (cutStart) ou, sans aucun guillemet, à plusieurs fins de ligne échappées.
+// texte est reconnue au guillemet qui reste (closesCutString) ou, sans aucun guillemet, à plusieurs fins de ligne échappées.
 // Un texte dans un langage de programmation déclaré n'est pas relu.
 
 package detect
@@ -40,7 +40,8 @@ const (
 // jsonString est le contenu [start, end) d'une chaîne JSON du texte reçu.
 type jsonString struct{ start, end int32 }
 
-// jsonStrings est ce que les vues d'un même texte partagent de sa relecture. nil : aucune chaîne JSON.
+// jsonStrings est ce que les vues d'un même texte partagent de sa relecture. nil : aucune chaîne JSON à relire ni à
+// borner ; sinon texts n'est jamais vide.
 type jsonStrings struct {
 	// raw est le texte reçu ; reread, sa relecture de même longueur, raw lui-même si aucun signe ne change.
 	raw, reread []byte
@@ -53,7 +54,7 @@ type jsonStrings struct {
 func (v *view) readJSONStrings(budget *viewBudget) {
 	r := jsonReader{raw: v.text, budget: budget, found: jsonStrings{raw: v.text, reread: v.text}}
 	r.read()
-	if r.copied || len(r.found.texts) > 0 {
+	if len(r.found.texts) > 0 {
 		v.json = &r.found
 		v.text = r.found.reread
 	}
@@ -124,10 +125,14 @@ func (r *jsonReader) read() {
 // add retient la chaîne [start, end), ouverte par le guillemet opening (-1 : coupé), et relit ses échappements.
 func (r *jsonReader) add(opening, start, end int, escapes bool) {
 	r.found.texts = append(r.found.texts, jsonString{int32(start), int32(end)})
+	if opening >= 0 && followsSensitiveKey(r.raw, opening) {
+		// Valeur d'un nom sensible : gardée telle quelle. Ce guillemet la délimite, et ses échappements sont à elle
+		// (« "password":"a\",b" » est une seule valeur).
+		return
+	}
 	// Le début d'une chaîne est un début de ligne : le guillemet ouvrant se lit comme une fin de ligne quand la chaîne
-	// porte un texte de plusieurs lignes, un autre JSON, ou commence par un nom sensible. Pas dans la valeur d'un nom
-	// sensible, que ce guillemet délimite.
-	if opening >= 0 && (escapes || beginsWithSensitiveName(r.raw[start:end])) && !followsSensitiveKey(r.raw, opening) {
+	// porte un texte de plusieurs lignes, un autre JSON, ou commence par un nom sensible.
+	if opening >= 0 && (escapes || beginsWithSensitiveName(r.raw[start:end])) {
 		r.write(opening, '\n')
 	}
 	if !escapes {
@@ -153,6 +158,12 @@ func (r *jsonReader) add(opening, start, end int, escapes bool) {
 		width := jsonEscapeWidth(r.raw, i)
 		if width == 0 {
 			return // coupé par la fin du texte
+		}
+		if r.raw[i+1] == '\\' && i+3 < end && r.raw[i+2] == '\\' && r.raw[i+3] == '"' {
+			// « \\\" » : guillemet que le texte de la chaîne échappe lui-même. Il est dans une valeur, il n'en délimite pas.
+			i += len(`\\\"`)
+			after, prefix = false, 0
+			continue
 		}
 		switch r.raw[i+1] {
 		case 'n', 'r':
@@ -286,10 +297,7 @@ func isJSONSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c =
 // opensJSONString dit si le guillemet quote peut ouvrir une chaîne JSON : valeur d'un objet, élément d'un tableau, ou
 // texte entier.
 func opensJSONString(text []byte, quote int) bool {
-	i := quote - 1
-	for i >= 0 && isJSONSpace(text[i]) {
-		i--
-	}
+	i := previousSign(text, quote)
 	return i < 0 || text[i] == ':' || text[i] == ',' || text[i] == '['
 }
 
@@ -348,35 +356,41 @@ func beginsWithSensitiveName(content []byte) bool {
 // cookieHeaderName : nom d'un en-tête de cookies (COOKIE_HEADER).
 var cookieHeaderName = regexp.MustCompile(`^(?i:set-)?(?i:cookie)$`)
 
-// followsSensitiveKey dit si la chaîne ouverte par le guillemet opening est la valeur d'un nom sensible.
+// followsSensitiveKey dit si la chaîne ouverte par le guillemet opening est la valeur d'un nom sensible, entre guillemets
+// ou non, dans un objet (« "password": "…" », « password: "…" ») ou dans une paire (« ["DB_PASSWORD", "…"] »).
 func followsSensitiveKey(text []byte, opening int) bool {
-	i := opening - 1
-	for i >= 0 && isJSONSpace(text[i]) {
-		i--
-	}
-	if i < 0 || text[i] != ':' {
+	i := previousSign(text, opening)
+	if i < 0 || text[i] != ':' && text[i] != ',' {
 		return false
 	}
-	i--
-	for i >= 0 && isJSONSpace(text[i]) {
-		i--
-	}
-	if i < 0 || text[i] != '"' {
+	end := previousSign(text, i) + 1
+	if end == 0 {
 		return false
 	}
-	end := i
-	for i--; i >= 0 && end-i <= maxSensitiveName+1 && text[i] != '"' && text[i] != '\n'; i-- {
+	start := end
+	if quote := text[end-1]; quote == '"' || quote == '\'' || quote == '`' {
+		end--
+		for start = end; start > 0 && end-start <= maxSensitiveName && text[start-1] != quote && text[start-1] != '\n'; start-- {
+		}
+	} else {
+		for start > 0 && end-start <= maxSensitiveName && (isWordByte(text[start-1]) || text[start-1] == '.' || text[start-1] == '-') {
+			start--
+		}
 	}
-	if i < 0 || text[i] != '"' {
-		return false
-	}
-	_, sensitive := typeForSensitiveKey(text[i+1 : end])
+	_, sensitive := typeForSensitiveKey(text[start:end])
 	return sensitive
+}
+
+// previousSign rend la position du premier signe avant i qui n'est pas une espace, -1 s'il n'y en a pas.
+func previousSign(text []byte, i int) int {
+	for i--; i >= 0 && isJSONSpace(text[i]); i-- {
+	}
+	return i
 }
 
 // stringEnd rend la fin, dans la vue, de la chaîne JSON qui porte la position at, len(v.text) s'il n'y en a pas.
 func (v *view) stringEnd(at int) int {
-	if v.json == nil || len(v.json.texts) == 0 || at >= len(v.text) {
+	if v.json == nil || at >= len(v.text) {
 		return len(v.text)
 	}
 	source := at

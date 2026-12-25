@@ -74,10 +74,6 @@ func (r *Rules) scanPrivateKeys(v *view) []finding {
 		if found >= 0 {
 			viewEnd, bodyEnd = lastIndex+found+len(endMarker), lastIndex+found
 			matched, reason = complete, "complete_private_key_block"
-		} else if end := v.stringEnd(m[0]); end < len(text) && len(jsTrim(text[m[1]:end])) > 0 {
-			// Écart avec Secret Guard (jsonstrings.go) : bloc sans marque de fin, commencé dans une chaîne JSON qui en
-			// porte aussi le corps. Il finit avec elle.
-			viewEnd, bodyEnd = end, end
 		}
 		// Corps fait d'un Substitut (substitute.go), entre l'en-tête et la marque de fin (ou la fin du texte) : valeur
 		// fictive, extension de ce module.

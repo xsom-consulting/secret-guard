@@ -16,7 +16,7 @@ import (
 
 func mustViews(t *testing.T, content []byte) *textViews {
 	t.Helper()
-	views, err := buildTextViews(content, newViewBudget())
+	views, err := readTextViews(content, false, newViewBudget())
 	if err != nil {
 		t.Fatalf("vues refusées : %v", err)
 	}
@@ -312,10 +312,10 @@ func TestJoinedLineView(t *testing.T) {
 func TestViewBudget(t *testing.T) {
 	t.Run("une vue au-delà du budget de vues rend l'analyse incomplète", func(t *testing.T) {
 		// U+FDFA se normalise en 18 caractères (33 octets).
-		if _, err := buildTextViews([]byte("\uFDFA"), &viewBudget{remaining: 32}); !errors.Is(err, errViewBudgetExhausted) {
+		if _, err := readTextViews([]byte("\uFDFA"), false, &viewBudget{remaining: 32}); !errors.Is(err, errViewBudgetExhausted) {
 			t.Fatalf("normalisée : %v", err)
 		}
-		if _, err := buildTextViews([]byte("\uFDFA"), &viewBudget{remaining: 33}); err != nil {
+		if _, err := readTextViews([]byte("\uFDFA"), false, &viewBudget{remaining: 33}); err != nil {
 			t.Fatalf("dans le budget : %v", err)
 		}
 		budget := &viewBudget{remaining: 4}
@@ -324,14 +324,14 @@ func TestViewBudget(t *testing.T) {
 				t.Fatalf("budget dépassé : %v", err)
 			}
 		}
-		if _, err := buildTextViews(make([]byte, maxViewBytes+1), newViewBudget()); !errors.Is(err, errViewBudgetExhausted) {
+		if _, err := readTextViews(make([]byte, maxViewBytes+1), false, newViewBudget()); !errors.Is(err, errViewBudgetExhausted) {
 			t.Fatal("entrée au-delà du budget de vues")
 		}
 	})
 
 	t.Run("le budget de vues est partagé et débité des seules vues gardées", func(t *testing.T) {
 		budget := newViewBudget()
-		views, err := buildTextViews([]byte("a\u200Bb %41"), budget)
+		views, err := readTextViews([]byte("a\u200Bb %41"), false, budget)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -386,7 +386,7 @@ func TestReviewFixes(t *testing.T) {
 
 	t.Run("une vue que Secret Guard n'aurait pas (rien à décoder ni à normaliser) ne consomme aucun budget", func(t *testing.T) {
 		budget := &viewBudget{remaining: 4}
-		views, err := buildTextViews([]byte("%FF %C0%AF d\xc3\xa9j\xc3\xa0 \\x \xff"), budget)
+		views, err := readTextViews([]byte("%FF %C0%AF d\xc3\xa9j\xc3\xa0 \\x \xff"), false, budget)
 		if err != nil || views.normalized != nil || len(views.transformed) != 0 || budget.remaining != 4 {
 			t.Fatalf("%v, budget %d", err, budget.remaining)
 		}

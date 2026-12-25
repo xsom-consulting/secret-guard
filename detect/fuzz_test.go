@@ -56,7 +56,7 @@ func FuzzTextViews(f *testing.F) {
 	rules := loadInitialRules(f)
 	f.Fuzz(func(t *testing.T, content []byte) {
 		budget := newViewBudget()
-		views, err := buildTextViews(content, budget)
+		views, err := readTextViews(content, true, budget)
 		if err != nil {
 			t.Fatalf("vues refusées : %v", err)
 		}

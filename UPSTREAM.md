@@ -1407,16 +1407,17 @@ inchangé** (`TestParity`, `TestRedactParity`, `TestCustomRedactParity`).
 - **Mots d'un Substitut** (`detect/substitutecover.go`). Le type écrit dans un Substitut (« clé d’API Alchemy ») servait
   de contexte aux règles « à proximité » : un UUID ou un nom de dossier posé après lui devenait un constat, dont le
   Substitut en faisait un autre. Les règles « motif seul » lisent une copie de la vue où chaque Substitut exact est
-  couvert, à longueur égale. Mesure : 1 421 faux constats sur 549 504 combinaisons avant, aucun après
+  couvert, à longueur égale. Mesure hors dépôt, dont l'essai garde un échantillon : 1 421 faux constats sur 549 504 combinaisons avant, aucun après
   (`TestSubstituteWordsAreNotContext`). Un texte sans Substitut garde ses constats.
 - **Chaînes JSON** (`detect/jsonstrings.go`). Dans une chaîne JSON, `\n`, `\r`, `\t` et `\"` sont lus comme les signes
   qu'ils représentent, à longueur égale : positions et Empreintes locales inchangées, aucune vue de plus. Avant, le « n »
   de `\n` se collait au mot suivant (un nom de variable, un identifiant ou une URL en début de ligne échappée n'étaient
-  pas vus), et une valeur sans guillemets allait jusqu'au bout du JSON. Une valeur, un heredoc et une clé PEM sans marque
-  de fin restent dans leur chaîne. `TestJSONStringsMatchText` compare 2 019 textes du corpus et des corpus de bruit, tels
-  quels et dans une chaîne JSON : mêmes constats, aux mêmes endroits, sauf quatre exceptions nommées dans le test.
-- **Échelle des résidus** (`expurgation/expurgate.go`). Trois passes, dont chacune élargissait toutes les étendues,
-  deviennent douze au plus, et chaque endroit a son élargissement (README, « Expurgation »).
+  pas vus), et une valeur sans guillemets allait jusqu'au bout du JSON. Une valeur et un heredoc restent dans leur
+  chaîne ; la valeur d'un nom sensible (`"password": "…"`) garde ses échappements, qui sont à elle
+  (`TestJSONStringsKeepSensitiveValues`) ; une clé PEM sans marque de fin va, comme avant, jusqu'à la fin du texte. `TestJSONStringsMatchText` compare 2 019 textes du corpus et des corpus de bruit, tels
+  quels et dans une chaîne JSON : mêmes constats, aux mêmes endroits, sauf trois exceptions nommées dans le test.
+- **Échelle des résidus** (`expurgation/expurgate.go`). Trois textes au plus, avec un échelon (jeton, puis ligne)
+  commun à tous les résidus, deviennent douze, et chaque endroit a son élargissement (README, « Expurgation »).
 
 **Limites** : `\\`, `\/` et `\uXXXX` ne sont pas relus par cette lecture (`jsonEscapedView` lit les deux derniers) ; un
 texte échappé deux fois non plus : une valeur sans guillemets y va jusqu'à la fin de la chaîne, et une chaîne de connexion

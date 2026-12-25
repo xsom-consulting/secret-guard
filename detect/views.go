@@ -724,14 +724,9 @@ type textViews struct {
 	transformed                     []*view
 }
 
-// buildTextViews construit les vues d'une entrée lue en octets. La limite d'entrée de 1 Mio est celle de l'analyse,
-// appliquée avant cet appel ; au-delà de maxViewBytes, l'entrée est refusée ici aussi.
-func buildTextViews(content []byte, budget *viewBudget) (*textViews, error) {
-	return readTextViews(content, false, budget)
-}
-
-// readTextViews est buildTextViews, dont la vue d'identité lit au besoin les chaînes JSON comme le texte qu'elles
-// représentent (readJSON ; écart avec Secret Guard, jsonstrings.go).
+// readTextViews construit les vues d'une entrée lue en octets, dont la vue d'identité lit au besoin les chaînes JSON
+// comme le texte qu'elles représentent (readJSON ; écart avec Secret Guard, jsonstrings.go). La limite d'entrée de 1 Mio
+// est celle de l'analyse, appliquée avant cet appel ; au-delà de maxViewBytes, l'entrée est refusée ici aussi.
 func readTextViews(content []byte, readJSON bool, budget *viewBudget) (*textViews, error) {
 	if len(content) > maxViewBytes || len(content) > math.MaxInt32 {
 		return nil, errViewBudgetExhausted

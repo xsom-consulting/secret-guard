@@ -223,6 +223,7 @@ type residueZone struct {
 // remplacé : le tour suivant rendrait le même texte.
 func residueZones(content, text []byte, residues []detect.Finding, spans []expurgatedSpan, zones []residueZone, rules *detect.Rules) ([]residueZone, bool) {
 	advanced := false
+	// Étendues des tours précédents seulement : deux résidus d'un même tour ne s'élargissent pas l'un l'autre.
 	known := zones
 	for _, r := range residues {
 		add := func(start, end, steps int) {

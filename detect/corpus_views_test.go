@@ -158,13 +158,13 @@ func buildCorpusViews(content []byte) (*corpusViews, error) {
 	windows := &windowBudget{}
 	decode := &decodeBudget{}
 	seen := map[sourceRange]struct{}{}
-	text, err := buildTextViews(content, budget)
+	text, err := readTextViews(content, false, budget)
 	if err != nil {
 		return nil, err
 	}
 	result := &corpusViews{text: text}
 	visit := func(start, end int, decoded string) error {
-		inner, err := buildTextViews([]byte(decoded), budget)
+		inner, err := readTextViews([]byte(decoded), false, budget)
 		if err != nil {
 			return err
 		}

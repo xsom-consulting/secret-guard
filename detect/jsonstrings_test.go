@@ -81,6 +81,51 @@ func TestJSONStringsReadAsText(t *testing.T) {
 	}
 }
 
+// TestJSONStringsKeepSensitiveValues : une valeur qui porte des guillemets, des fins de ligne ou des barres échappés
+// reste entière dans l'étendue de ses constats, quelle que soit la forme de sa clé, dans le JSON comme dans le JSON qu'une
+// chaîne porte. Relus comme des délimiteurs, ils laissaient la suite de la valeur en clair.
+func TestJSONStringsKeepSensitiveValues(t *testing.T) {
+	rules := loadInitialRules(t)
+	encoded := func(text string) string {
+		quoted, err := json.Marshal(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(quoted[1 : len(quoted)-1])
+	}
+	forms := []struct {
+		before, after string
+		levels        int
+	}{
+		{`{"password":"`, `"}`, 1}, {`{"password": "`, `", "user": "x y"}`, 1}, {`{password: "`, `"}`, 1}, {`{'password': "`, `"}`, 1},
+		{`["DB_PASSWORD", "`, `"]`, 1}, {`{"db":{"api_key":"`, `"},"z":1}`, 1}, {`cfg = {"client_secret": "`, `"}`, 1},
+		{`{"c":"a\npassword = \"`, `\"\nb"}`, 2}, {`{"text":"{\"password\":\"`, `\",\"u\":\"x\"}"}`, 2},
+	}
+	for _, form := range forms {
+		for _, sign := range []string{`",`, `"}`, `")`, `";`, `" `, `"]`, `":`, `"`, "\n", "\t", "\"\n", `\`, `\"`, `\n`} {
+			if strings.HasPrefix(form.before, "[") && sign == "\" " {
+				continue // paire dont la valeur porte un guillemet suivi d'une espace : pas reconnue, comme avant
+			}
+			value := "Zk3v9Qm2X" + sign + "w7Lr5Tb8" + sign + "Nd4"
+			for range form.levels {
+				value = encoded(value)
+			}
+			content := form.before + value + form.after
+			result := Scan([]byte(content), rules, Options{})
+			start, end := len(form.before), len(form.before)+len(value)
+			covered := start
+			for _, f := range result.Findings {
+				if f.ByteStart <= covered {
+					covered = max(covered, f.ByteEnd)
+				}
+			}
+			if !result.Complete || covered < end {
+				t.Errorf("%s…%s, valeur avec %q : couverte jusqu'à %d sur %d", form.before, form.after, sign, covered-start, end-start)
+			}
+		}
+	}
+}
+
 // jsonEncoded rend le contenu d'une chaîne JSON qui porte text et, pour chaque octet de text (et sa fin), sa position.
 func jsonEncoded(t *testing.T, text string) (string, []int) {
 	t.Helper()
@@ -111,7 +156,6 @@ func jsonEncoded(t *testing.T, text string) (string, []int) {
 func TestJSONStringsMatchText(t *testing.T) {
 	rules := loadInitialRules(t)
 	exceptions := map[string]string{
-		"private_key_pem_incomplete/positive/header-only":                                                        "un en-tête seul dans sa chaîne garde l'étendue d'origine : le corps peut être dans les chaînes suivantes",
 		"blynk_organization_access_token/positive/sample":                                                        "guillemet au milieu d'un mot, laissé tel quel : même valeur, par une autre règle",
 		"upstream/scan.test.ts > contextual detector > blocks additional V0 credential contexts: %s [11] #1":     "ligne de .npmrc seule dans sa chaîne : son début n'est pas relu",
 		"upstream/scan.test.ts > contextual detector > redacts a complete multiline credential value: %s [6] #1": "préfixe de Python collé à trois guillemets : l'étendue en prend un",
@@ -154,7 +198,13 @@ func TestJSONStringsMatchText(t *testing.T) {
 			inside := Scan([]byte(content), rules, Options{})
 			var want, got []string
 			for _, f := range plain.Findings {
-				want = append(want, fmt.Sprintf("%s[%d,%d)", f.RuleID, len(prefix)+positions[f.ByteStart], len(prefix)+positions[f.ByteEnd]))
+				end := len(prefix) + positions[f.ByteEnd]
+				if f.RuleID == "private_key_pem_incomplete" {
+					// Clé sans marque de fin : jusqu'à la fin du texte, dans une chaîne JSON aussi (son corps peut se
+					// poursuivre dans les chaînes suivantes).
+					end = len(content)
+				}
+				want = append(want, fmt.Sprintf("%s[%d,%d)", f.RuleID, len(prefix)+positions[f.ByteStart], end))
 			}
 			for _, f := range inside.Findings {
 				got = append(got, fmt.Sprintf("%s[%d,%d)", f.RuleID, f.ByteStart, f.ByteEnd))

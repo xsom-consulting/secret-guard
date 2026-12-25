@@ -299,7 +299,7 @@ func FuzzRuleFamilies(f *testing.F) {
 			return
 		}
 		lang := languages[int(choice)%len(languages)]
-		text, err := buildTextViews(content, newViewBudget())
+		text, err := readTextViews(content, true, newViewBudget())
 		if err != nil {
 			return
 		}

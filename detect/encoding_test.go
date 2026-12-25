@@ -353,7 +353,7 @@ func TestBetterleaksDecoderCases(t *testing.T) {
 		{"unicode encoded value backslashed mixed w/ hex", word + "=" + hello + " 6C6F76656C792070656F706C65206F66206561727468", "lovely people of earth", true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			text, err := buildTextViews([]byte(c.chunk), newViewBudget())
+			text, err := readTextViews([]byte(c.chunk), false, newViewBudget())
 			if err != nil {
 				t.Fatal(err)
 			}
