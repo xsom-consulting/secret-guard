@@ -53,7 +53,7 @@ func valueEndsExpression(text []byte, p *parsedValue) bool {
 	if p.kind == kindQuoted || p.kind == kindPlaceholder {
 		return !hasExpressionTail(text, p)
 	}
-	return restOfLineIsStructure(text, p.valueEnd)
+	return restOfLineIsStructure(p.scope(text), p.valueEnd)
 }
 
 // restOfLineIsStructure dit si la ligne, à partir de from, n'a que des blancs et « , ; ) } ] ».

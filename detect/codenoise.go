@@ -946,7 +946,7 @@ func (ctx *contextualText) assignmentNoise(v *view, m *assignmentMatch, p *parse
 	}
 	// Suite de l'expression, que le constat d'origine couvre (hasExpressionTail : « "essai" if debug else "…" ») : une
 	// chaîne à forme de secret y garde le constat. Les mots nus de la suite sont du code, ils ne comptent pas.
-	if p.kind == kindQuoted && hasExpressionTail(text, p) && hasShapedString(v, p.end+1, expressionEnd(text, p.end)) {
+	if p.kind == kindQuoted && hasExpressionTail(text, p) && hasShapedString(v, p.end+1, expressionEnd(p.scope(text), p.end)) {
 		return keepFinding
 	}
 	if p.kind == kindQuoted && concatTail(text, min(end+1, len(text))) {

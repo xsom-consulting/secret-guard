@@ -124,6 +124,7 @@ func appendBounded(target []finding, additions []finding) ([]finding, error) {
 // fixed exécute les règles « motif seul » ; un budget de décodage épuisé pendant un validateur (qui rend alors
 // « non valide ») rend l'analyse incomplète.
 func (s *scanState) fixed(v *view, allowStructured bool) ([]finding, error) {
+	v.coverSubstitutes(s.views)
 	found, err := s.rules.scanFixedRules(v, s.decode, allowStructured)
 	if err == nil && s.decode.exhausted {
 		err = errDecodeBudgetExhausted
@@ -174,7 +175,7 @@ func (s *scanState) collect(content []byte, lang language) ([]finding, error) {
 	if rules == nil || !rules.loaded {
 		return nil, errNoRules
 	}
-	text, err := buildTextViews(content, s.views)
+	text, err := readTextViews(content, !lang.isCodeLike(), s.views)
 	if err != nil {
 		return nil, err
 	}
@@ -303,7 +304,7 @@ func (s *scanState) base64Layer(v *view, seen map[sourceRange]struct{}, layer in
 // texte décodé sont décodés à leur tour, dans les mêmes budgets (décodages, octets, fenêtres, vues), et leurs
 // constats rendus avec une pénalité de plus par couche. Budget épuisé : analyse incomplète, jamais un candidat ignoré.
 func (s *scanState) decodedText(decoded []byte, layer int) ([]finding, error) {
-	text, err := buildTextViews(decoded, s.views)
+	text, err := readTextViews(decoded, true, s.views)
 	if err != nil {
 		return nil, err
 	}

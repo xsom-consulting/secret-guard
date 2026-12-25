@@ -22,7 +22,7 @@ import (
 // épuisé par un validateur : errDecodeBudgetExhausted (analyse incomplète).
 func (r *Rules) scanFixedRules(v *view, budget *decodeBudget, allowStructured bool) ([]finding, error) {
 	findings := r.scanPrivateKeys(v)
-	admitted := r.admittedFixed(v.text)
+	admitted := r.admittedFixed(v.fixedText())
 	for i, fixed := range r.fixed {
 		if fixed.validator != nil && !allowStructured || admitted != nil && !admitted.has(i) {
 			continue
@@ -74,6 +74,10 @@ func (r *Rules) scanPrivateKeys(v *view) []finding {
 		if found >= 0 {
 			viewEnd, bodyEnd = lastIndex+found+len(endMarker), lastIndex+found
 			matched, reason = complete, "complete_private_key_block"
+		} else if end := v.stringEnd(m[0]); end < len(text) && len(jsTrim(text[m[1]:end])) > 0 {
+			// Écart avec Secret Guard (jsonstrings.go) : bloc sans marque de fin, commencé dans une chaîne JSON qui en
+			// porte aussi le corps. Il finit avec elle.
+			viewEnd, bodyEnd = end, end
 		}
 		// Corps fait d'un Substitut (substitute.go), entre l'en-tête et la marque de fin (ou la fin du texte) : valeur
 		// fictive, extension de ce module.
@@ -90,9 +94,10 @@ func (r *Rules) scanPrivateKeys(v *view) []finding {
 // par lastIndexOf) ; valeur fictive ou exemple public ignorés (Substitut en fin de ligne d'une vue jointe compris,
 // extension de ce module) ; bornes minLength/maxLength (unités UTF-16, 0 = absente) ; vraisemblance d'un jeton de
 // fournisseur (entropyFloor, validators.go : extension de ce module) ; validateur nommé. Aucun littéral de la porte de
-// la règle dans le texte de la vue : aucune correspondance possible, le motif n'est pas exécuté.
+// la règle dans le texte de la vue : aucune correspondance possible, le motif n'est pas exécuté. Les mots d'un Substitut
+// ne sont pas lus (fixedText, substitutecover.go : extension de ce module).
 func scanFixedPattern(v *view, r *rule, budget *decodeBudget, findings []finding) ([]finding, error) {
-	text := v.text
+	text := v.fixedText()
 	if !r.gate.admits(text) {
 		return findings, nil
 	}

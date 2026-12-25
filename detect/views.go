@@ -123,6 +123,11 @@ type view struct {
 	// extraLayers compte les couches de pourcentage au-delà de la première (transformedTextViews) : chacune coûte
 	// layerPenalty au score des constats de la vue (scanState.layered).
 	extraLayers int
+	// covered est la copie de text où chaque Substitut est couvert (coverSubstitutes, substitutecover.go) ; nil s'il n'y
+	// en a pas.
+	covered []byte
+	// json : chaînes JSON du texte reçu, partagées par ses vues (readJSONStrings, jsonstrings.go) ; nil s'il n'y en a pas.
+	json *jsonStrings
 }
 
 // identityView est la source telle quelle.
@@ -137,6 +142,15 @@ func (v *view) slice(start, end int) []byte {
 	start = max(0, min(start, len(v.text)))
 	end = max(start, min(end, len(v.text)))
 	return v.text[start:end:end]
+}
+
+// received rend la valeur d'un constat [start, end) de la vue, dont l'étendue dans la source est [sourceStart, sourceEnd) :
+// le texte reçu pour une vue d'identité relue (readJSONStrings), sinon celui de la vue.
+func (v *view) received(start, end, sourceStart, sourceEnd int) []byte {
+	if v.json != nil && v.starts == nil {
+		return (&view{text: v.json.raw}).slice(sourceStart, sourceEnd)
+	}
+	return v.slice(start, end)
 }
 
 // originalBounds suit originalBounds de Secret Guard, valeurs de repli comprises (index hors vue).
@@ -397,7 +411,12 @@ func canonicalizedView(v *view, budget *viewBudget) (*view, error) {
 // substituts suppose un retrait, donc un ignorable.
 func normalizationChanges(v *view) bool {
 	content := v.text
-	if bytes.Contains(content, []byte("\r\n")) {
+	received := content
+	if v.json != nil && v.starts == nil {
+		// Une fin de ligne échappée, relue CR LF (readJSONStrings), n'est pas un CRLF du texte.
+		received = v.json.raw
+	}
+	if bytes.Contains(received, []byte("\r\n")) {
 		return true
 	}
 	c := cursor{v: v}
@@ -708,10 +727,20 @@ type textViews struct {
 // buildTextViews construit les vues d'une entrée lue en octets. La limite d'entrée de 1 Mio est celle de l'analyse,
 // appliquée avant cet appel ; au-delà de maxViewBytes, l'entrée est refusée ici aussi.
 func buildTextViews(content []byte, budget *viewBudget) (*textViews, error) {
+	return readTextViews(content, false, budget)
+}
+
+// readTextViews est buildTextViews, dont la vue d'identité lit au besoin les chaînes JSON comme le texte qu'elles
+// représentent (readJSON ; écart avec Secret Guard, jsonstrings.go).
+func readTextViews(content []byte, readJSON bool, budget *viewBudget) (*textViews, error) {
 	if len(content) > maxViewBytes || len(content) > math.MaxInt32 {
 		return nil, errViewBudgetExhausted
 	}
-	return textViewsOf(identityView(content), budget)
+	identity := identityView(content)
+	if readJSON {
+		identity.readJSONStrings(budget)
+	}
+	return textViewsOf(identity, budget)
 }
 
 // textViewsOf construit les vues d'un texte déjà en vue : la source (identityView) ou sa vue UTF-16 (utf16View).
@@ -722,11 +751,15 @@ func textViewsOf(identity *view, budget *viewBudget) (*textViews, error) {
 	}
 	canonical := identity
 	if normalized != nil {
+		normalized.json = identity.json
 		canonical = normalized
 	}
 	transformed, err := transformedTextViews(canonical, budget)
 	if err != nil {
 		return nil, err
+	}
+	for _, v := range transformed {
+		v.json = identity.json
 	}
 	return &textViews{identity: identity, normalized: normalized, canonical: canonical, transformed: transformed}, nil
 }

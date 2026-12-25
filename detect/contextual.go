@@ -96,7 +96,7 @@ var (
 // scanContextualAssignments suit scanContextualAssignments de Secret Guard. allowStructured faux : la clé auth de
 // Docker (décodage base64) n'est pas lue. Budget de décodage épuisé : errDecodeBudgetExhausted.
 func (r *Rules) scanContextualAssignments(v *view, budget *decodeBudget, lang language, allowStructured bool) ([]finding, error) {
-	ctx := newContextualText(v.text)
+	ctx := contextOf(v)
 	var findings []finding
 	if r.hasContextualTypes() {
 		for i := range assignmentPatterns {
@@ -187,14 +187,31 @@ func (r *Rules) scanAssignmentPattern(v *view, ctx *contextualText, p *assignmen
 		if p.plain {
 			valueSyntaxOffset, comparison = afterComparison(text, m[0], valueSyntaxOffset)
 		}
+		// Écart avec Secret Guard (jsonstrings.go) : une valeur ne sort pas de la chaîne JSON qui la porte, et le nom que
+		// porte une chaîne a sa valeur dans la même chaîne (« "DB_PASSWORD=" » n'en a pas), sauf s'il en est la fin (clé
+		// d'un objet).
+		limit := v.stringEnd(m[2])
+		if limit <= m[3] {
+			limit = len(text)
+		}
+		if limit < len(text) && skipSpacesAndTabs(text, valueSyntaxOffset) >= limit {
+			lastIndex = limit
+			continue
+		}
 		parsed := ctx.parseAssignmentValue(valueSyntaxOffset, lang)
+		if parsed != nil {
+			if limit == len(text) {
+				limit = v.stringEnd(parsed.start)
+			}
+			parsed = parsed.within(text, limit)
+		}
 		hasTail := parsed != nil && hasExpressionTail(text, parsed)
 		findingStart, findingEnd := 0, -1
 		if parsed != nil {
 			findingStart, findingEnd = parsed.start, parsed.end
 			if hasTail {
 				findingStart = skipSpacesAndTabs(text, valueSyntaxOffset)
-				findingEnd = expressionEnd(text, parsed.end)
+				findingEnd = expressionEnd(parsed.scope(text), parsed.end)
 			}
 			lastIndex = max(lastIndex, findingEnd)
 		}
@@ -398,14 +415,43 @@ const (
 type parsedValue struct {
 	start, end, valueEnd int
 	kind                 valueKind
+	// limit : fin de la chaîne JSON qui porte la valeur (within, jsonstrings.go) ; 0 si aucune ne la porte.
+	limit int
 }
 
 func parsed(start, end int, kind valueKind) *parsedValue {
 	return &parsedValue{start: start, end: end, valueEnd: end, kind: kind}
 }
 
+// within ramène la valeur dans la chaîne JSON qui la porte, qui finit à end (stringEnd, jsonstrings.go) ; end vaut
+// len(text) quand aucune ne la porte.
+func (p *parsedValue) within(text []byte, end int) *parsedValue {
+	if end >= len(text) {
+		return p
+	}
+	inside := *p
+	inside.limit = end
+	if inside.end > end {
+		inside.end = end
+		inside.valueEnd = min(inside.valueEnd, end)
+		for inside.valueEnd > inside.start && isSpaceOrTab(text, inside.valueEnd-1) {
+			inside.valueEnd--
+		}
+	}
+	return &inside
+}
+
+// scope rend le texte où se lit la suite de la valeur : il finit avec la chaîne JSON qui la porte.
+func (p *parsedValue) scope(text []byte) []byte {
+	if p.limit > 0 {
+		return text[:p.limit]
+	}
+	return text
+}
+
 // hasExpressionTail suit hasExpressionTail de Secret Guard.
 func hasExpressionTail(text []byte, p *parsedValue) bool {
+	text = p.scope(text)
 	if p.kind != kindQuoted && p.kind != kindPlaceholder {
 		return false
 	}
@@ -605,6 +651,10 @@ func (ctx *contextualText) heredoc(start int) (int, bool) {
 	lineStop := ctx.nextLineBreak(start)
 	p := ctx.nextHeredocStart(start)
 	if p < 0 || p >= lineStop || ctx.unitsBetween(start, p) > heredocMaxPrefixUnits {
+		return 0, false
+	}
+	// Écart avec Secret Guard (jsonstrings.go) : la ligne d'un heredoc ne passe pas d'une chaîne JSON à une autre.
+	if ctx.view != nil && !ctx.view.sameString(start, lineStop) {
 		return 0, false
 	}
 	bodyStart := 0
@@ -812,6 +862,7 @@ func isQuotedSubstituteWithPlainTail(text []byte, p *parsedValue) bool {
 	if p.kind != kindQuoted || !isSubstitute(jsTrim(text[p.start:p.valueEnd])) {
 		return false
 	}
+	text = p.scope(text)
 	tail := text[min(len(text), p.end+1):expressionEnd(text, p.end)]
 	return isProseTail(tail)
 }
@@ -1097,6 +1148,7 @@ func (r *Rules) scanDockerAuth(v *view, ctx *contextualText, budget *decodeBudge
 		lastIndex = m[1]
 		p := ctx.parseAssignmentValue(lastIndex, language{})
 		if p != nil {
+			p = p.within(text, v.stringEnd(p.start))
 			lastIndex = max(lastIndex, p.end)
 		}
 		if p == nil || p.valueEnd == p.start {
@@ -1123,6 +1175,8 @@ func (r *Rules) scanDockerAuth(v *view, ctx *contextualText, budget *decodeBudge
 // recherche là où la précédente s'est arrêtée (requêtes croissantes d'un même parcours).
 type contextualText struct {
 	text []byte
+	// view : vue dont vient text ; nil hors d'une analyse (essais).
+	view *view
 	// indirect : fenêtres des affectations indirectes (indirect.go), calculées à la première demande.
 	indirect      [][2]int
 	indirectReady bool
@@ -1159,6 +1213,13 @@ func newContextualText(text []byte) *contextualText {
 		declarations: map[int]bool{}, keywordSets: map[keywordSet]*keywordIndex{},
 		regexBracket: lastBracketRun{bracket: -1},
 	}
+}
+
+// contextOf rend le contextualText de la vue v.
+func contextOf(v *view) *contextualText {
+	ctx := newContextualText(v.text)
+	ctx.view = v
+	return ctx
 }
 
 // lineStart : text.lastIndexOf("\n", at) + 1 (un « \n » en at compte).

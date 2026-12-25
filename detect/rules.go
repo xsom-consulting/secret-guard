@@ -377,11 +377,11 @@ func decodingReasons(encoding Encoding) []string {
 
 // newFinding construit un constat dont l'étendue [viewStart, viewEnd) de la vue est ramenée à la source.
 func newFinding(v *view, r *rule, viewStart, viewEnd, score int, reasons []string) finding {
-	start, end := v.mapRange(viewStart, viewEnd)
+	start, end := v.json.wholeEscapes(v.mapRange(viewStart, viewEnd))
 	return finding{
 		ruleID: r.id, secretType: r.secretType, start: start, end: end, score: score,
 		reasons: append([]string(nil), reasons...), encoding: v.encoding,
-		value: v.slice(viewStart, viewEnd),
+		value: v.received(viewStart, viewEnd, start, end),
 	}
 }
 
