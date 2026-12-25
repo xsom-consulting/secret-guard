@@ -1397,3 +1397,20 @@ reste incomplet (gitleaks, `cmd/generate/config/rules/jwt.go` : des dizaines de 
 
 **Vitesse** (`BenchmarkScan`, 64 et 256 Kio, huit passes alternées avec la v0.16.1 sur la même machine, chargée) :
 aucun écart significatif (−5 % à +4 %, p > 0,19).
+
+## Expurgation sans blocage (v0.18.0)
+
+Relevé du 2026-12-25 sur des textes réels de sessions d'agents, expurgés puis analysés de nouveau : l'expurgation
+échouait, ou ne finissait pas, sur des textes ordinaires. **Corpus de parité inchangé** (`TestParity`,
+`TestRedactParity`, `TestCustomRedactParity`).
+
+- **Mots d'un Substitut** (`detect/substitutecover.go`). Le type écrit dans un Substitut (« clé d’API Alchemy ») servait
+  de contexte aux règles « à proximité » : un UUID ou un nom de dossier posé après lui devenait un constat, dont le
+  Substitut en faisait un autre. Les règles « motif seul » lisent une copie de la vue où chaque Substitut exact est
+  couvert, à longueur égale. Mesure hors dépôt : 1 421 faux constats sur 549 504 combinaisons avant, aucun après ;
+  `TestSubstituteWordsAreNotContext` en garde un échantillon. Un texte sans Substitut garde ses constats.
+- **Échelle des résidus** (`expurgation/expurgate.go`). Trois textes au plus, avec un échelon (jeton, puis ligne) commun
+  à tous les résidus, deviennent douze, et chaque endroit a son élargissement (README, « Expurgation »).
+- **Retour chariot seul** (`joinedContinuation`, `detect/secretrange.go`). Une valeur suivie d'un retour chariot sans
+  saut de ligne (barre de progression d'un terminal) faisait boucler l'expurgation sans fin
+  (`TestExpurgateLoneCarriageReturn`).
