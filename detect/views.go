@@ -123,6 +123,9 @@ type view struct {
 	// extraLayers compte les couches de pourcentage au-delà de la première (transformedTextViews) : chacune coûte
 	// layerPenalty au score des constats de la vue (scanState.layered).
 	extraLayers int
+	// covered est la copie de text où chaque Substitut est couvert (coverSubstitutes, substitutecover.go) ; nil s'il n'y
+	// en a pas.
+	covered []byte
 }
 
 // identityView est la source telle quelle.

@@ -56,6 +56,7 @@ const (
 
 // detectors suit scanDetectors de Secret Guard : séquentiel (sequentialDetectors) ou parallèle, même résultat.
 func (s *scanState) detectors(v *view, entropy bool, lang language, allowStructured bool) ([]finding, error) {
+	v.coverSubstitutes(s.views)
 	if s.workers == 1 || s.workers < 0 || len(v.text) < parallelMinViewBytes {
 		return s.sequentialDetectors(v, entropy, lang, allowStructured)
 	}
@@ -168,7 +169,7 @@ var detectorTasksOf = (*Rules).detectorTasks
 // sont des mémos d'un calcul sur le texte de la vue, sans effet sur les résultats.
 func (r *Rules) detectorTasks(v *view, budget *decodeBudget, entropy bool, lang language, allowStructured bool) []detectorTask {
 	tasks := []detectorTask{{run: func() ([]finding, error) { return r.scanPrivateKeys(v), nil }, rank: rankGated}}
-	admitted := r.admittedFixed(v.text)
+	admitted := r.admittedFixed(v.fixedText())
 	for i, fixed := range r.fixed {
 		if fixed.validator != nil && !allowStructured || admitted != nil && !admitted.has(i) {
 			continue

@@ -124,6 +124,7 @@ func appendBounded(target []finding, additions []finding) ([]finding, error) {
 // fixed exécute les règles « motif seul » ; un budget de décodage épuisé pendant un validateur (qui rend alors
 // « non valide ») rend l'analyse incomplète.
 func (s *scanState) fixed(v *view, allowStructured bool) ([]finding, error) {
+	v.coverSubstitutes(s.views)
 	found, err := s.rules.scanFixedRules(v, s.decode, allowStructured)
 	if err == nil && s.decode.exhausted {
 		err = errDecodeBudgetExhausted
