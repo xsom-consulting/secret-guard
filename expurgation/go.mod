@@ -4,7 +4,7 @@ go 1.27.2
 
 toolchain go1.27.5
 
-require github.com/xsom-consulting/secret-guard v0.17.0
+require github.com/xsom-consulting/secret-guard v0.18.0
 
 require golang.org/x/text v0.43.0 // indirect
 

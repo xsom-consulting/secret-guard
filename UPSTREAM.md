@@ -1397,3 +1397,28 @@ reste incomplet (gitleaks, `cmd/generate/config/rules/jwt.go` : des dizaines de 
 
 **Vitesse** (`BenchmarkScan`, 64 et 256 Kio, huit passes alternées avec la v0.16.1 sur la même machine, chargée) :
 aucun écart significatif (−5 % à +4 %, p > 0,19).
+
+## Expurgation sans blocage (v0.18.0)
+
+Relevé du 2026-12-25 : 97 175 textes réels de sessions d'agents (résultats d'outils, prompts), expurgés puis analysés de
+nouveau. Trois causes d'échec ou de texte perdu tenaient au moteur ; écarts d'analyse ajoutés, **corpus de parité
+inchangé** (`TestParity`, `TestRedactParity`, `TestCustomRedactParity`).
+
+- **Mots d'un Substitut** (`detect/substitutecover.go`). Le type écrit dans un Substitut (« clé d’API Alchemy ») servait
+  de contexte aux règles « à proximité » : un UUID ou un nom de dossier posé après lui devenait un constat, dont le
+  Substitut en faisait un autre. Les règles « motif seul » lisent une copie de la vue où chaque Substitut exact est
+  couvert, à longueur égale. Mesure : 1 421 faux constats sur 549 504 combinaisons avant, aucun après
+  (`TestSubstituteWordsAreNotContext`). Un texte sans Substitut garde ses constats.
+- **Chaînes JSON** (`detect/jsonstrings.go`). Dans une chaîne JSON, `\n`, `\r`, `\t` et `\"` sont lus comme les signes
+  qu'ils représentent, à longueur égale : positions et Empreintes locales inchangées, aucune vue de plus. Avant, le « n »
+  de `\n` se collait au mot suivant (un nom de variable, un identifiant ou une URL en début de ligne échappée n'étaient
+  pas vus), et une valeur sans guillemets allait jusqu'au bout du JSON. Une valeur, un heredoc et une clé PEM sans marque
+  de fin restent dans leur chaîne. `TestJSONStringsMatchText` compare 2 019 textes du corpus et des corpus de bruit, tels
+  quels et dans une chaîne JSON : mêmes constats, aux mêmes endroits, sauf quatre exceptions nommées dans le test.
+- **Échelle des résidus** (`expurgation/expurgate.go`). Trois passes, dont chacune élargissait toutes les étendues,
+  deviennent douze au plus, et chaque endroit a son élargissement (README, « Expurgation »).
+
+**Limites** : `\\`, `\/` et `\uXXXX` ne sont pas relus par cette lecture (`jsonEscapedView` lit les deux derniers) ; un
+texte échappé deux fois non plus : une valeur sans guillemets y va jusqu'à la fin de la chaîne, et une chaîne de connexion
+entre guillemets échappés deux fois n'y est plus vue (1 cas sur les 55 893 textes de la comparaison avec la v0.17.0, contre
+2 702 étendues mieux couvertes). Un contenu dans un langage de programmation déclaré n'est pas relu.
